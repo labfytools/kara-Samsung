@@ -237,6 +237,32 @@ Avant un import multisource, les références déjà persistées peuvent couvrir
 
 Si `fpcalc` est disponible sur le PATH ou via le chemin absolu `KARA_FPCALC`, le registre conserve une empreinte Chromaprint sur les 120 premières secondes des nouveaux fichiers reçus. Les rapprochements utilisent seulement des pistes dont les métadonnées et durées sont compatibles. Une empreinte concordante apporte un indice sur l’enregistrement et apparaît dans la provenance. Une fusion d’édition ou une réutilisation de préparation Kara exige la preuve audio et temporelle déjà applicable. [Chromaprint et fpcalc](https://github.com/acoustid/chromaprint)
 
+## Qualification du pipeline continu
+
+Sur ArchASP, le moteur géré de `9360d37` et celui de `e47fa45` ont importé séparément les dix originaux de *Glow Wave* par Internet Archive, avec un plafond de trois transferts et les intervalles fournisseur ordinaires. Chaque passage a transféré 36 248 422 octets dans une bibliothèque isolée, avec une vraie collection Strawberry configurée pour la surveillance. Un second essai apparié a utilisé 36 FLAC synthétiques, un serveur HTTP local à délai fixe et le même plafond. Les recherches de paroles et de pochettes étaient désactivées dans ces deux comparaisons audio. [Fiche Internet Archive et licence déclarée](https://archive.org/metadata/glow-wave)
+
+| Mesure | Internet Archive avant | Internet Archive après | Témoin HTTP avant | Témoin HTTP après |
+| --- | ---: | ---: | ---: | ---: |
+| Première publication audio | 25,26 s | 4,83 s | 15,24 s | 1,50 s |
+| Première piste visible dans V2 | 25,89 s | 5,34 s | 16,16 s | 1,79 s |
+| Réceptions actives au maximum pendant une écriture d’index | 0 | 2 | 0 | 3 |
+| Lots d’index avec réceptions actives | 0 | 9 | 0 | 31 |
+| Publication → V2, médiane / maximum | 0,60 / 0,63 s | 0,51 / 0,73 s | 0,71 / 0,92 s | 0,44 / 0,58 s |
+| Dernière piste visible dans V2 | 25,89 s | 31,44 s | 16,16 s | 14,12 s |
+| Débit global jusqu’à V2 | 0,386 piste/s | 0,318 piste/s | 2,23 pistes/s | 2,55 pistes/s |
+| Débit pendant les lots V2 qui écrivent | 457 pistes/s | 63 pistes/s | 1 145 pistes/s | 44 pistes/s |
+| Publication → Strawberry, médiane / maximum | 2,23 / 2,26 s | 1,98 / 4,82 s | 2,48 / 2,69 s | 8,53 / 14,36 s |
+| CPU cumulé du banc et des enfants terminés à la mesure | 13,27 s | 13,94 s | 15,86 s | 18,65 s |
+| Pic RSS du banc / maximum des enfants terminés | 36,0 / 171,5 Mio | 34,4 / 170,5 Mio | 43,2 / 171,2 Mio | 44,3 / 171,4 Mio |
+
+Le débit pendant les lots V2 divise les écritures par le temps passé dans les lots qui écrivent. Le découpage en lots plus petits réduit ce débit et avance l’apparition des premières pistes. Le témoin HTTP gagne 14,5 % sur le débit global. La paire Internet Archive varie dans l’autre sens. Une deuxième paire Internet Archive sans Strawberry est passée de 0,428 à 0,441 piste/s. Ces passages individuels établissent le chevauchement et illustrent la variabilité du débit distant. Les chiffres CPU et RSS couvrent aussi la mise en place, dont le démarrage initial de Strawberry et, pour le témoin HTTP, la création des FLAC. Le RSS des enfants donne un maximum individuel. Le scanner Strawberry actif en fin de mesure a sa propre consommation.
+
+Après la refonte, l’attente médiane du créneau de tri est de 0,06 ms dans les deux paires. La publication → écriture de la notification SQLite prend 15,82 ms en médiane pour Internet Archive et 13,68 ms pour le témoin HTTP. Dans la paire Internet Archive, l’attente d’ouverture de la transaction V2 atteint au plus 0,062 ms pour les lots qui écrivent. Les dix sources fournissent des MP3 originaux et évitent le réencodage. Les essais avec simulateur YouTube exercent la libération des créneaux de réception avant FFmpeg, la reprise et la limite de concurrence. Strawberry diffère son balayage lorsque plusieurs modifications se suivent dans le même dossier, en particulier sur le témoin HTTP où les 36 titres arrivent dans un seul dossier.
+
+Les essais de concurrence retiennent le premier corps HTTP et vérifient une écriture V2 avant la clôture de l’album. Ils retiennent aussi un travailleur de paroles pendant que la pochette se termine, vérifient la publication du texte avant la requête de minutage, et contrôlent le remplacement d’une seule contribution lexicale malgré une correction simultanée et une reprise SQLite. Une extraction de pochette réelle sur fixture a attendu la libération des deux créneaux partagés avant de publier le JPEG.
+
+Le 26 novembre 2026 à 19 h 10 CET, `kara.service` a redémarré sur `0327c3e` avec le PID `2695329`. Parole a été rouverte. L’indexeur et les trois travailleurs de paroles, pochettes et lexique étaient actifs. La salle, la capture et la synchronisation USB étaient au repos au moment du redémarrage. La file des imports a retrouvé son état `running`. Les trois sauvegardes SQLite passent `quick_check`. Le rapprochement avant-après conserve les 13 880 pistes, 81 associations manuelles, 30 lots, sept manifestes de préparation, douze manifestes de pistes séparées et deux éléments de reprise. Le service réel a consommé un rejeu de 26 pistes inchangées en 0,50 s. Strawberry connaissait les 26 chemins, la file V2 était vide et les agrégats concordaient. La production n’avait aucun lot prêt ou actif. La comparaison de débit repose sur les bibliothèques isolées et le contrôle USB sur une simulation.
+
 ## Validation
 
 ```bash
