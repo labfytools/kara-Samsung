@@ -34,14 +34,14 @@ from _kara_stems import cached_stems
 from _kara_timing import LyricTiming, highlighted_characters
 from _kara_party import Party, PlayersWindow, Singer, Song, catalogue, score_color, search_key
 from _kara_preparation_ui import PreparationWindow
-from _kara_library import MusicLibraryWindow
+from _kara_library import MusicLibraryWindow, publication_rows, supplement_catalogue
 from _kara_import import AlbumImport
 from _kara_paths import BIN, music_library
 from _labfy_sync import MusicSync
 from _kara_tv import https_configured, start_receiver
 from _musique_oz import AUDIO, probe
 from _paroles_lrc import MAX_LRC_BYTES, parse_lrc
-from _parole_index import path_rows
+from _parole_index import Index
 from _parole_maintenance import Maintenance
 from _parole_ui import ParoleView
 
@@ -144,6 +144,7 @@ class LyricsWindow(Gtk.ApplicationWindow):
         self.tag_job = None
         self.tag_text = ""
         self.tag_reader = ThreadPoolExecutor(max_workers=1, thread_name_prefix="paroles")
+        self.catalogue_reader = ThreadPoolExecutor(max_workers=1, thread_name_prefix="parole-catalogue")
         self.rows = []
         self.lyrics = []
         self.times = []
@@ -240,6 +241,7 @@ class LyricsWindow(Gtk.ApplicationWindow):
         self.import_refresh_tasks = {}
         self.import_published_paths = set()
         self.import_removed_paths = set()
+        self.import_catalogue_facts = {}
         self.import_toggle = Gtk.ToggleButton(label="Importer un album")
         self.import_toggle.connect("toggled", self.album_import.toggle)
         self.music_sync = MusicSync(self, LIBRARY, BIN)
@@ -410,6 +412,7 @@ class LyricsWindow(Gtk.ApplicationWindow):
                                            cache=self.references, background=background)
             self.album_import.provider_enabled = self.maintenance.index.source_enabled
             self.album_import.measure_index = self.maintenance.index
+            self.maintenance.catalogue_events = lambda paths: GLib.idle_add(self.catalogue_events, paths)
             self.album_import.enrichment_activity = lambda: (
                 *self.maintenance.import_activity,
                 self.maintenance.import_enrichment_count())
@@ -675,23 +678,35 @@ class LyricsWindow(Gtk.ApplicationWindow):
                            original_applied=player.original_voice,
                            music_gain=self.vocal_effect.targets["music"], original_gain=self.vocal_effect.targets["vocal"])
 
+    def start_catalogue_refresh(self, delay=150):
+        if not self.closed and self.import_refresh_timer is None and not self.import_refresh_active:
+            self.import_refresh_timer = GLib.timeout_add(delay, self.reload_after_import)
+
+    def catalogue_events(self, paths):
+        self.import_published_paths.update(map(Path, paths))
+        self.start_catalogue_refresh()
+        return GLib.SOURCE_REMOVE
+
     def refresh_after_import(self, task, jobs):
         self.import_refresh_tasks[task.identity] = (task, jobs)
-        if self.import_refresh_timer is None and not self.import_refresh_active:
-            self.import_refresh_timer = GLib.timeout_add(250, self.reload_after_import)
+        self.start_catalogue_refresh()
 
     def report_import_update(self, job, kind, payload):
-        self.mobile_imports.update(job, kind, payload)
+        if kind in {"settled", "recovered"}:
+            self.mobile_imports.update(job, kind, payload)
         if kind in {"queue", "suspended"} and getattr(self, "maintenance", None):
             self.maintenance.journal.emit("DOWNLOAD", payload["message"])
             self.maintenance.wake.set()
-        if kind == "album" and payload.get("tracks"):
-            self.import_published_paths.update(map(Path, payload["tracks"]))
-            if self.import_refresh_timer is None and not self.import_refresh_active:
-                self.import_refresh_timer = GLib.timeout_add_seconds(3, self.reload_after_import)
+        if kind == "publication" and isinstance(payload.get("path"), str):
+            self.catalogue_events([payload["path"]])
             if self.maintenance:
                 self.maintenance.index_wake.set()
-            if payload.get("enrichment") and self.maintenance:
+        elif kind == "album" and payload.get("tracks"):
+            # Older workers and retried receipts still report whole albums.
+            # The catalogue delta drops paths delivered at publication time.
+            self.catalogue_events(payload["tracks"])
+            if self.maintenance:
+                self.maintenance.index_wake.set()
                 self.maintenance.wake.set()
         if getattr(self, "maintenance", None) and payload.get("provider"):
             if kind == "provider":
@@ -715,8 +730,7 @@ class LyricsWindow(Gtk.ApplicationWindow):
                     new.add(target / name)
         self.import_removed_paths.update(old)
         self.import_published_paths.update(new)
-        if self.import_refresh_timer is None and not self.import_refresh_active:
-            self.import_refresh_timer = GLib.timeout_add(250, self.reload_after_import)
+        self.start_catalogue_refresh()
         self.maintenance.index_wake.set()
 
     def reload_after_import(self):
@@ -726,78 +740,81 @@ class LyricsWindow(Gtk.ApplicationWindow):
         pending, self.import_refresh_tasks = self.import_refresh_tasks, {}
         published, self.import_published_paths = self.import_published_paths, set()
         removed, self.import_removed_paths = self.import_removed_paths, set()
-        generations = [(task.identity, task.refresh_generation) for task, _ in pending.values()]
         receiver = self.receiver
-        jobs = [job for _, linked in pending.values() for job in linked]
-        paths = {Path(path) for task, _ in pending.values()
-                 for outcome in task.outcomes.values() for path in outcome.get("tracks", [])}
-        paths.update(Path(path) for job in jobs for outcome in job["results"].values()
-                     for path in outcome.get("tracks", []))
-        paths.update(published)
+        previous = self.import_catalogue_facts
+        entries = [(task, task.refresh_generation, dict(task.outcomes), jobs) for task, jobs in pending.values()]
+        paths = published | {Path(path) for _, _, outcomes, _ in entries
+                             for outcome in outcomes.values() for path in outcome.get("tracks", [])}
+        paths.update(Path(path) for _, _, _, jobs in entries for job in jobs
+                     for outcome in job["results"].values() for path in outcome.get("tracks", []))
+        queue = self.album_import.queue
 
         def reload():
-            index = self.maintenance.index if getattr(self, "maintenance", None) else None
-            root = index.root if index is not None else LIBRARY.resolve()
-            rows, indexed = [], {}
-            try:
-                if index is not None:
-                    with index.db(wait=.15) as db:
-                        ordered = sorted(paths)
-                        for start in range(0, len(ordered), 128):
-                            indexed.update(path_rows(db, ordered[start:start+128]))
-            except sqlite3.Error:
-                pass
-            for path in sorted(paths):
-                if not path.is_relative_to(root) or not path.is_file() or path.resolve() != path:
+            index = self.album_import.measure_index or Index(LIBRARY)
+            facts, waiting, absent = publication_rows(index, paths)
+            deleted = (removed | absent) - facts.keys()
+            visible = facts.keys()
+            updated = {path: value for path, value in facts.items() if previous.get(path) != value}
+            rows = [row for row, _, _ in updated.values()]
+            visible_lrc = {path for path, (_, lrc, _) in updated.items() if lrc}
+            linked = receiver if self.receiver is receiver else None
+            if linked is not None:
+                if deleted:
+                    linked.room.remove_catalogue_paths(deleted)
+                if rows:
+                    linked.room.update_catalogue(rows, incremental=True)
+
+            # Slow index delivery leaves the receipt pending, not partial.
+            # Each durable acknowledgement belongs to the generation read
+            # here and runs off GTK, independently of download admission.
+            complete, deferred = [], {}
+            for task, generation, outcomes, jobs in entries:
+                needed = {Path(path) for outcome in outcomes.values() for path in outcome.get("tracks", [])}
+                if needed & waiting:
+                    deferred[task.identity] = task, jobs
                     continue
-                if row := indexed.get(str(path)):
-                    song = Song(path, row["title"], row["artist"], row["album"], row["duration"])
-                else:
-                    try:
-                        tags, _ = probe(path, include_duration=True)
-                        song = Song(path, tags.get("title") or path.stem, tags.get("artist", ""),
-                                    tags.get("album", ""), tags.get("duration_seconds"))
-                    except (OSError, ValueError, subprocess.SubprocessError):
-                        continue
-                rows.append((song, search_key(f"{song.title} {song.artist} {song.album}")))
-            visible_lrc = {song.path for song, _ in rows if song.path.with_suffix('.lrc').is_file()}
-            if receiver is not None and self.receiver is receiver:
-                if removed:
-                    receiver.room.remove_catalogue_paths(removed)
-                receiver.room.update_catalogue(rows, incremental=True)
-            return rows, visible_lrc
+                missing = [url for url, outcome in outcomes.items() if outcome.get("audio_complete")
+                           and any(Path(path) in absent for path in outcome.get("tracks", []))]
+                if missing:
+                    queue.integration_failed(task.identity, generation, missing)
+                self.mobile_imports.integrated(jobs, linked, visible)
+                complete.append((task, generation, queue.outcomes(task.identity) if missing else None))
+            queue.refreshed([(task.identity, generation) for task, generation, _ in complete if generation])
+            return facts, rows, visible_lrc, deleted, waiting, deferred, complete
 
         def done(future):
             self.import_refresh_active = False
             if self.closed:
                 return GLib.SOURCE_REMOVE
+            delay = 150
             try:
-                rows, visible_lrc = future.result()
-                linked = receiver if self.receiver is receiver else None
-                visible = {song.path for song, _ in rows}
-                for task, _ in pending.values():
-                    missing = [url for url, outcome in task.outcomes.items()
-                               if outcome.get("audio_complete") and
-                               not {Path(path) for path in outcome.get("tracks", [])} <= visible]
-                    if missing:
-                        self.album_import.queue.integration_failed(task.identity, task.refresh_generation, missing)
-                        task.outcomes = self.album_import.queue.outcomes(task.identity)
-                self.mobile_imports.integrated(jobs, linked, visible)
-                self.album_import.acknowledge_refresh(generations)
-                if pending and getattr(self, "maintenance", None):
-                    self.maintenance.journal.emit("DOWNLOAD", f"{len(paths)} pistes signalées après import")
-                if self.music_window:
-                    self.music_window.publish_rows(rows, visible_lrc, removed)
-            except (OSError, sqlite3.Error, RoomError, ValueError) as error:
-                self.album_import.release_refresh(generations)
+                facts, rows, visible_lrc, deleted, waiting, deferred, complete = future.result()
+                for path in deleted:
+                    self.import_catalogue_facts.pop(path, None)
+                self.import_catalogue_facts.update(facts)
+                if self.music_window and (rows or deleted):
+                    self.music_window.publish_rows(rows, visible_lrc, deleted)
+                for task, generation, outcomes in complete:
+                    if outcomes is not None and task.refresh_generation == generation:
+                        task.outcomes = outcomes
+                self.album_import.acknowledge_refresh([(task.identity, generation) for task, generation, _ in complete])
+                if not (self.import_refresh_tasks or self.import_published_paths or self.import_removed_paths):
+                    delay = 500
+                self.import_published_paths.update(waiting)
+                for identity, entry in deferred.items():
+                    self.import_refresh_tasks.setdefault(identity, entry)
+            except (OSError, sqlite3.Error, RoomError, TypeError, ValueError) as error:
+                self.import_published_paths.update(paths)
+                self.import_removed_paths.update(removed)
+                self.album_import.release_refresh([(task.identity, generation) for task, generation, _, _ in entries])
                 self.blackbox.emit("imports", "error", stage="library-refresh", error=str(error))
+                delay = 500
             if self.import_refresh_tasks or self.import_published_paths or self.import_removed_paths:
-                self.import_refresh_timer = GLib.timeout_add(250 if self.import_refresh_tasks else 3000,
-                                                            self.reload_after_import)
+                self.start_catalogue_refresh(delay)
             return GLib.SOURCE_REMOVE
 
         self.import_refresh_active = True
-        self.tag_reader.submit(reload).add_done_callback(lambda future: GLib.idle_add(done, future))
+        self.catalogue_reader.submit(reload).add_done_callback(lambda future: GLib.idle_add(done, future))
         return GLib.SOURCE_REMOVE
 
     def show_preparation(self, _button):
@@ -1765,7 +1782,7 @@ class LyricsWindow(Gtk.ApplicationWindow):
         if self.closed or self.receiver is not receiver:
             return GLib.SOURCE_REMOVE
         try:
-            receiver.room.update_catalogue(future.result())
+            receiver.room.update_catalogue(future.result(), initial=True)
         except (OSError, ValueError, sqlite3.Error) as error:
             self.tv_address.set_text(f'Bibliothèque inaccessible : {error}')
         return GLib.SOURCE_REMOVE
@@ -1814,7 +1831,15 @@ class LyricsWindow(Gtk.ApplicationWindow):
             self.next_tv_update = 0.0
             self.tv_copy.set_visible(True)
             receiver = self.receiver
-            self.tag_reader.submit(catalogue, COLLECTION, LIBRARY.resolve()).add_done_callback(
+            def load():
+                try:
+                    rows = catalogue(COLLECTION, LIBRARY.resolve())
+                except sqlite3.OperationalError:
+                    if self.maintenance is None:
+                        raise
+                    rows = []
+                return supplement_catalogue(rows, self.maintenance.index if self.maintenance else None)
+            self.tag_reader.submit(load).add_done_callback(
                 lambda future: GLib.idle_add(self.mobile_catalogue_loaded, future, receiver))
         self.tv_row.set_visible(True)
 
@@ -1927,6 +1952,7 @@ class LyricsWindow(Gtk.ApplicationWindow):
             GLib.source_remove(timer)
         self.bus.signal_unsubscribe(self.seek_signal)
         self.tag_reader.shutdown(wait=False, cancel_futures=True)
+        self.catalogue_reader.shutdown(wait=False, cancel_futures=True)
         return False
 
     def clear_player(self):

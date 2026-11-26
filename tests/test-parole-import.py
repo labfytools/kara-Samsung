@@ -1585,11 +1585,12 @@ window = module.LyricsWindow
 catalogues = []
 room = SimpleNamespace(update_catalogue=lambda rows, **_kwargs: catalogues.append(rows))
 control = SimpleNamespace(receiver=SimpleNamespace(room=room), closed=False, music_window=None,
+                          maintenance=None, import_catalogue_facts={},
                           blackbox=SimpleNamespace(emit=lambda *args, **kwargs: None),
                           remote_party=SimpleNamespace(locked=False), import_refresh_tasks={},
                           import_refresh_timer=None, import_refresh_active=False, import_published_paths=set(),
                           import_removed_paths=set())
-for name in ("refresh_after_import", "reload_after_import"):
+for name in ("start_catalogue_refresh", "catalogue_events", "report_import_update", "refresh_after_import", "reload_after_import"):
     setattr(control, name, MethodType(getattr(window, name), control))
 
 panel = AlbumImport()
@@ -1597,7 +1598,7 @@ assert panel.configure(paused=True)
 mobile = MobileImports(control)
 control.album_import, control.mobile_imports = panel, mobile
 mobile.bind_queue(panel.queue)
-panel.on_update = mobile.update
+panel.on_update = control.report_import_update
 album_id = "MPREb_FIXTURE"
 url = f"https://music.youtube.com/browse/{album_id}"
 desktop = panel.enqueue([("Édition fixture", url)])
@@ -1617,7 +1618,7 @@ panel = AlbumImport()
 mobile = MobileImports(control)
 control.album_import, control.mobile_imports = panel, mobile
 mobile.bind_queue(panel.queue)
-panel.on_update = mobile.update
+panel.on_update = control.report_import_update
 assert len(mobile.snapshot(organizer=True)) >= 40
 assert panel.queue.settings() == (True, 4)
 with patch("_kara_import.check_space", side_effect=ImportIssue("space", "Fixture disque plein")):
@@ -1625,7 +1626,7 @@ with patch("_kara_import.check_space", side_effect=ImportIssue("space", "Fixture
     assert panel.queue.count() == {"queued": 1}
     assert "Fixture disque plein" in panel.queue_status.get_text()
 with ThreadPoolExecutor(max_workers=1) as pool:
-    control.tag_reader = pool
+    control.catalogue_reader = pool
     panel.launch_next(force=True)
     deadline = time.monotonic() + 25
     context = GLib.MainContext.default()
@@ -1633,11 +1634,12 @@ with ThreadPoolExecutor(max_workers=1) as pool:
         while context.pending():
             context.iteration(False)
         panel.launch_next()
-        if catalogues and not control.import_refresh_active:
-            break
+        if desktop.done or (current := panel.by_id.get(desktop.identity)) and current.done:
+            if panel.queue.job(desktop.identity)["refresh"] == 0 and not control.import_refresh_active:
+                break
         time.sleep(.02)
-    assert len(catalogues) == 1
-    assert len(catalogues[0]) == 2
+    delivered = [song.path for rows in catalogues for song, _ in rows]
+    assert len(delivered) == len(set(delivered)) == 2, delivered
     assert mobile.jobs[request["job"]]["state"] == "done"
     assert panel.queue.job(desktop.identity)["refresh"] == 0
     panel.launch_next(force=True)

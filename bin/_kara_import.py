@@ -907,6 +907,8 @@ class AlbumImport(Gtk.Revealer):
                     self.audio_samples.append((monotonic(), index, amount))
         if kind == "progress":
             self.on_update(job, kind, payload)
+        elif kind == "publication":
+            self.on_update(job, kind, payload)
         elif kind in {"finished", "album", "running", "provider", "suspended"}:
             self.on_update(job, kind, payload)
             self.next_poll = 0
@@ -1143,8 +1145,8 @@ class AlbumImport(Gtk.Revealer):
         # A normal worker already committed. A failed spawn or an abrupt
         # worker exit still needs a terminal record and an explicit retry.
         self.queue.finish(job.identity, job.final_event, job.status.get_text())
-        self.schedule_refresh(job, self.queue.job(job.identity)["refresh"])
         self.next_poll = 0
+        self.schedule_refresh(job, self.queue.job(job.identity)["refresh"])
 
     def schedule_refresh(self, job, generation):
         job.awaiting_refresh = bool(generation)
@@ -1158,7 +1160,8 @@ class AlbumImport(Gtk.Revealer):
                 self.refreshing.pop(identity, None)
 
     def acknowledge_refresh(self, generations):
-        self.queue.refreshed(generations)
+        # The catalogue reader has committed the durable acknowledgement.
+        # The GTK owner only clears its matching in-memory generations.
         self.release_refresh(generations)
 
     def retry_job(self, identity):

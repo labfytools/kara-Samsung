@@ -100,6 +100,7 @@ class ImportProgress:
         self.transfers = {}
         self.transfer_offsets = {}
         self.audio_event = lambda *_args, **_fields: None
+        self.audio_published = lambda *_: None
         self.artist_route = None
         self.track_pools = {}
         self.download_context = {}
@@ -793,6 +794,8 @@ def sort_audio(batch, progress, album_artist, receipt, *, preserve_tags=False, f
                 # Retry with the complete report. The on-disk receipt and V2
                 # watcher also cover a process exit before delivery.
                 progress.log("Index", "Publication à rapprocher de l’index")
+            else:
+                progress.audio_published(path)
 
         code = run("Tri dans l’audiothèque",
                    [str(BIN / "musique-tri"), "--bibliotheque", str(SHARED_LIBRARY),
@@ -814,8 +817,10 @@ def sort_audio(batch, progress, album_artist, receipt, *, preserve_tags=False, f
             try:
                 # The sorter already read these exact files. Store the
                 # versioned tags before the managed album outcome is emitted.
-                progress.measure_index.notify([path for path in tracks if path not in delivered],
-                                              proofs=data.get("verified", {}))
+                remaining = [path for path in tracks if path not in delivered]
+                progress.measure_index.notify(remaining, proofs=data.get("verified", {}))
+                for path in remaining:
+                    progress.audio_published(path)
             except (OSError, sqlite3.Error):
                 # The durable import receipts still describe the published
                 # subset. Album settlement can send the same paths again.
@@ -1569,6 +1574,7 @@ def import_equivalent(item, root, inbox, previous, stop, seen, identity):
             child.defer_enrichment = progress.defer_enrichment
             child.track_pools = progress.track_pools
             child.audio_event = progress.audio_event
+            child.audio_published = progress.audio_published
             attempt = BatchAlbum(uri, item.title, child, provider=source)
             started = monotonic()
             parsed = urlsplit(uri)
@@ -1834,6 +1840,8 @@ def prepare_batch(urls, progress, stop, previous, *, titles=None, on_album=None,
         if progress.managed:
             child.audio_event = lambda event, **fields: progress.emit(
                 "Mesure du transfert audio", event=event, url=url, **fields)
+            child.audio_published = lambda path: progress.emit(
+                "Piste disponible", event="publication", url=url, path=path)
             child.audio_event("album-started")
         item = BatchAlbum(url, (titles or {}).get(url) or f"Album {index}", child)
         started = monotonic()

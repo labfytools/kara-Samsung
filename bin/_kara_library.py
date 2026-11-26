@@ -5,6 +5,8 @@ Lecture, file d'attente et navigation disponibles sans activer le jeu.
 """
 from pathlib import Path
 from heapq import merge
+import json
+import stat
 import sqlite3
 import time
 from urllib.parse import urlsplit, unquote
@@ -14,6 +16,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk, Pango, Gdk
 
 from _kara_party import Song, search_key
+from _parole_index import path_rows, revision
 
 PLAYER = 'org.mpris.MediaPlayer2.strawberry'
 OBJECT = '/org/mpris/MediaPlayer2'
@@ -43,8 +46,77 @@ def all_songs(database, library):
     return songs
 
 
-def library_snapshot(database, library):
-    rows = all_songs(database, library)
+def indexed_song(path, facts):
+    song = Song(path, facts.get('title') or path.stem, facts.get('artist') or '', facts.get('album') or '',
+                facts.get('duration', facts.get('duration_seconds')))
+    return song, search_key(f'{song.title} {song.artist} {song.album}')
+
+
+def publication_rows(index, paths):
+    """Read only current V2 rows or their exact queued publication proofs."""
+    indexed, proofs = {}, {}
+    ordered = sorted(paths)
+    if not ordered:
+        return {}, set(), set()
+    with index.db(wait=.15) as db:
+        db.execute('BEGIN')
+        for offset in range(0, len(ordered), 128):
+            batch = ordered[offset:offset+128]
+            indexed.update(path_rows(db, batch))
+            marks = ','.join('?' for _ in batch)
+            proofs.update((path, json.loads(proof)) for path, proof in db.execute(
+                f'SELECT path,proof FROM index_events WHERE path IN ({marks}) AND proof IS NOT NULL',
+                tuple(map(str, batch))))
+    rows, waiting, absent = {}, set(), set()
+    for path in ordered:
+        try:
+            if not path.is_relative_to(index.root) or path.resolve() != path or not stat.S_ISREG((info := path.lstat()).st_mode):
+                absent.add(path)
+                continue
+        except FileNotFoundError:
+            absent.add(path)
+            continue
+        token = revision(info)
+        path_key = str(path)
+        row = indexed.get(path_key)
+        proof = proofs.get(path_key, {})
+        if row is not None and row['token'] == token:
+            facts = dict(row)
+        elif proof.get('token') == token and isinstance(proof.get('tags'), dict):
+            facts = proof['tags']
+        else:
+            waiting.add(path)
+            continue
+        lrc = path.with_suffix('.lrc').is_file()
+        cover = path.parent / 'cover.jpg'
+        try:
+            image = revision(cover.lstat())
+        except FileNotFoundError:
+            image = ''
+        rows[path] = indexed_song(path, facts), lrc, image
+    return rows, waiting, absent
+
+
+def supplement_catalogue(rows, index):
+    if index is None:
+        return rows
+    existing = {song.path for song, _ in rows}
+    with index.db(wait=.15) as db:
+        missing = {Path(path) for path, in db.execute('SELECT path FROM songs') if Path(path) not in existing}
+        missing.update(Path(path) for path, in db.execute('SELECT path FROM index_events WHERE proof IS NOT NULL')
+                       if Path(path) not in existing)
+    published, _, _ = publication_rows(index, missing)
+    return rows + [row for row, _, _ in published.values()]
+
+
+def library_snapshot(database, library, index=None):
+    try:
+        rows = all_songs(database, library)
+    except sqlite3.OperationalError:
+        if index is None:
+            raise
+        rows = []
+    rows = supplement_catalogue(rows, index)
     rows.sort(key=catalogue_sort)
     return rows, {song.path for song, _ in rows if song.path.with_suffix('.lrc').is_file()}
 
@@ -184,7 +256,9 @@ class MusicLibraryWindow(Gtk.Window):
         if self.loading:
             return
         self.loading = True
-        task = self.controller.tag_reader.submit(library_snapshot, self.database, self.library)
+        owner = getattr(self.controller, 'maintenance', None)
+        task = self.controller.tag_reader.submit(library_snapshot, self.database, self.library,
+                                                 owner.index if owner else None)
         task.add_done_callback(lambda result: GLib.idle_add(self.library_loaded, result))
 
     def library_loaded(self, future):

@@ -25,7 +25,7 @@ from _kara_refine import VERSION as REFINEMENT_VERSION
 from _kara_stems import ROOT as STEM_ROOT, FILES, cached_stems, stem_directory
 from _parole_codex import KINDS, research
 from _parole_artist_groups import recover as recover_artist_groups
-from _parole_index import (ARTWORK, LOCAL_REFERENCE_MISS, REFERENCE_REUSE_SECONDS, Index, affected_tracks,
+from _parole_index import (ARTWORK, MEDIA, REMOVE, SIDECAR, LOCAL_REFERENCE_MISS, REFERENCE_REUSE_SECONDS, Index, affected_tracks,
                            document, encoded_key, inventory, path_rows, sidecar)
 from _parole_index_watch import Watch
 from _parole_import_diagnostics import ImportDiagnostics
@@ -164,6 +164,7 @@ class Maintenance:
         self.scan_now = Event()
         self.index_wake = Event()
         self.index_progress = None
+        self.catalogue_events = lambda _paths: None
         self.priority = False
         self.index_priority = False
         self.thread = None
@@ -510,6 +511,9 @@ class Maintenance:
             self.metrics.update(index_last=result, index_seconds=duration)
             if result["changed"] or result["missing"]:
                 self.changed()
+                paths = [row["path"] for row in events if row["mask"] & (MEDIA | SIDECAR | ARTWORK | REMOVE)]
+                if paths:
+                    self.catalogue_events(paths)
             delivered = result["delivered"]
             if delivered:
                 self.journal.emit("INDEX", f"{result['changed']} intégrées · {result['changed']/max(duration,.001):.1f} pistes/s · "

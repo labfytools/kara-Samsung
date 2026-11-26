@@ -31,6 +31,8 @@ class MobileRoom:
         self._lock = RLock()
         self._members = {}
         self._catalogue = []
+        self._initial_removed = set()
+        self._catalogue_initialized = False
         self._songs = {}
         self._covers = {}
         self._prepared = set()
@@ -58,7 +60,7 @@ class MobileRoom:
         with self._lock:
             self._party = state
 
-    def update_catalogue(self, rows, *, incremental=False):
+    def update_catalogue(self, rows, *, incremental=False, initial=False):
         catalogue, songs, covers = [], {}, {}
         album_art = {}
         for song, normalized in rows:
@@ -72,7 +74,18 @@ class MobileRoom:
             if album_art[folder]:
                 covers[key] = album_art[folder]
         with self._lock:
-            if incremental:
+            if initial:
+                # The initial snapshot can finish after a publication delta.
+                # Keep newer rows and removals observed by this receiver.
+                catalogue = [row for row in catalogue if row[0] not in self._songs
+                             and row[1].path not in self._initial_removed] + self._catalogue
+                older = {row[0] for row in catalogue} - self._songs.keys()
+                self._songs.update((identity, songs[identity]) for identity in older)
+                self._covers.update((identity, covers[identity]) for identity in older & covers.keys())
+                self._catalogue = catalogue
+                self._catalogue_initialized = True
+                self._initial_removed.clear()
+            elif incremental:
                 # A published path keeps the same room ID across batch updates
                 # and the eventual full Strawberry refresh.
                 self._catalogue = [row for row in self._catalogue if row[0] not in songs] + catalogue
@@ -84,11 +97,15 @@ class MobileRoom:
                 self._catalogue = catalogue
                 self._songs = songs
                 self._covers = covers
+                self._catalogue_initialized = True
+                self._initial_removed.clear()
             self._catalogue_ready = True
             self._catalogue_revision += 1
 
     def remove_catalogue_paths(self, paths):
         with self._lock:
+            if not self._catalogue_initialized:
+                self._initial_removed.update(paths)
             removed = {identity for identity, song, _, _ in self._catalogue if song.path in paths}
             if removed:
                 self._catalogue = [row for row in self._catalogue if row[0] not in removed]
