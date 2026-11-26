@@ -161,6 +161,26 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class AdmissionTests(unittest.TestCase):
+    def test_completed_transfers_refill_while_publication_holds_the_consumer(self):
+        started, reached = [], Event()
+        lock = Lock()
+        limit = 2 + resources.PROCESSING + 1  # two active, two staged, one held by the publisher
+
+        def download(track):
+            with lock:
+                started.append(track)
+                if len(started) == limit:
+                    reached.set()
+            return track
+
+        with ThreadPoolExecutor(max_workers=2) as pool, resources.track_results(
+                pool, download, range(12), window=2) as pending:
+            first = next(pending)
+            self.assertTrue(reached.wait(2), started)
+            with lock:
+                self.assertEqual(len(started), limit)
+            self.assertEqual(sorted([first, *pending]), list(range(12)))
+
     def test_catalogue_429_with_http_date_stops_the_next_request(self):
         request = Mock(return_value=SimpleNamespace(
             status_code=429, headers={"Retry-After": formatdate(10_120, usegmt=True)}))

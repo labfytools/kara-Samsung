@@ -1,7 +1,7 @@
 """Cross-process admission and cooldowns for the import engine."""
 from contextlib import ExitStack, contextmanager
 from collections import Counter, deque
-from concurrent.futures import FIRST_COMPLETED, wait as wait_futures
+from concurrent.futures import wait as wait_futures
 from contextvars import ContextVar, copy_context
 from fcntl import LOCK_EX, LOCK_NB, LOCK_SH, flock
 import json
@@ -14,7 +14,7 @@ import socket
 import sqlite3
 import subprocess
 from tempfile import NamedTemporaryFile
-from threading import Event, Lock, Thread
+from threading import Condition, Event, Lock, Thread
 import time
 
 from _kara_import_result import (YOUTUBE_AVAILABILITY, YOUTUBE_HOLD_MESSAGE, YOUTUBE_RATE,
@@ -162,38 +162,78 @@ def wait(seconds):
 
 
 @contextmanager
-def track_results(executor, handler, values, *, window=MAX_DOWNLOADS):
-    # One executor feeds all albums in the lot. Keep only a window of
-    # submitted work per album, and drain it before releasing its lease or
-    # closing its input manifest, even when a pause or error interrupts it.
+def track_results(executor, handler, values, *, window=MAX_DOWNLOADS, backpressure=None):
     if executor is None:
         yield map(handler, values)
         return
-    pending = deque()
+    # The caller supplies prepared entries. Workers refill on completion
+    # even while the album owner verifies and publishes an earlier result.
+    # Bound both in-flight work and the additional finished staging files.
     values = iter(values)
+    changed = Condition()
+    pending, ready = set(), deque()
+    context = copy_context()
+    pause = current_pause()
+    exhausted = closed = filling = blocked = False
 
-    def admit():
-        checkpoint()
-        for value in values:
-            pending.append(executor.submit(copy_context().run, handler, value))
-            break
+    def complete(future):
+        with changed:
+            pending.remove(future)
+            ready.append(future)
+            refill()
+            changed.notify_all()
+
+    def refill():
+        nonlocal exhausted, filling, blocked
+        if filling or closed or exhausted or pause is not None and pause.is_set():
+            return
+        filling = True
+        try:
+            while len(pending) < window:
+                if len(pending) + len(ready) >= window + PROCESSING:
+                    if not blocked and backpressure is not None:
+                        backpressure(True)
+                    blocked = True
+                    return
+                if blocked and backpressure is not None:
+                    backpressure(False)
+                blocked = False
+                try:
+                    value = next(values)
+                except StopIteration:
+                    exhausted = True
+                    break
+                future = executor.submit(context.copy().run, handler, value)
+                pending.add(future)
+                future.add_done_callback(complete)
+        finally:
+            filling = False
 
     def results():
-        while pending:
-            done, _ = wait_futures(pending, return_when=FIRST_COMPLETED)
-            for future in tuple(pending):
-                if future in done:
-                    pending.remove(future)
-                    result = future.result()
-                    admit()
-                    yield result
+        while True:
+            checkpoint()
+            with changed:
+                changed.wait_for(lambda: ready or not pending)
+                if not ready:
+                    return
+                future = ready.popleft()
+                refill()
+            checkpoint()
+            yield future.result()
 
     try:
-        for _ in range(window):
-            admit()
+        checkpoint()
+        with changed:
+            refill()
         yield results()
     finally:
-        wait_futures([future for future in pending if not future.cancel()])
+        with changed:
+            closed = True
+            outstanding = tuple(pending)
+        # Keep the album lease and input manifest alive through child exit.
+        wait_futures([future for future in outstanding if not future.cancel()])
+        if blocked and backpressure is not None:
+            backpressure(False)
 
 
 def terminate_group(process):

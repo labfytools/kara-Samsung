@@ -59,9 +59,14 @@ def indexed_tags(root, folder):
     database = index_file(root)
     try:
         with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=.15)) as db:
-            return {path: (token, json.loads(info).get("tags", {})) for path, token, info in db.execute(
-                "SELECT path,token,info FROM songs WHERE path>=? AND path<?",
-                (str(folder) + "/", str(folder) + "0"))}
+            bounds = str(folder) + "/", str(folder) + "0"
+            result = {path: (token, json.loads(info).get("tags", {})) for path, token, info in db.execute(
+                "SELECT path,token,info FROM songs WHERE path>=? AND path<?", bounds)}
+            for path, proof in db.execute("SELECT path,proof FROM index_events WHERE path>=? AND path<? AND proof IS NOT NULL", bounds):
+                receipt = json.loads(proof)
+                if "token" in receipt and isinstance(receipt.get("tags"), dict):
+                    result.setdefault(path, (receipt["token"], receipt["tags"]))
+            return result
     except (ValueError, sqlite3.Error):
         return {}
 

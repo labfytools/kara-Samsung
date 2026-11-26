@@ -41,7 +41,7 @@ from _musique_oz import (AUDIO, INBOX, SHARED_LIBRARY, album_groups, audio_file,
 from _parole_import_providers import ARCHIVE, AUDIO_HOSTS, JAMENDO, YOUTUBE, archive_identifier, jamendo_identifier
 from _parole_import_metrics import LOOKUP, SUCCEEDED, THROUGHPUT, TOTAL, Transfer, limited, observe, snapshot
 from _parole_import_enrichment import schedule as schedule_enrichment
-from _parole_index import ARTWORK, SIDECAR, Index
+from _parole_index import ARTWORK, SIDECAR, Index, document
 from _parole_music_identity import (CONFIRMED, DIFFERENT, Track, compare as compare_music, duration_ms,
                                     from_catalogue as music_facts, position, same_track)
 from _parole_music_registry import (acoustic_evidence, original_tags, possible_duplicates, registered_positions,
@@ -101,6 +101,7 @@ class ImportProgress:
         self.transfer_offsets = {}
         self.audio_event = lambda *_args, **_fields: None
         self.audio_published = lambda *_: None
+        self.published_facts = {}
         self.artist_route = None
         self.track_pools = {}
         self.download_context = {}
@@ -744,7 +745,8 @@ def download_track(source, folder, progress):
         # Bound the number of yt-dlp processes across all lots, including
         # those awaiting CPU admission. The child inherits this lifetime
         # lease so a parent exit cannot admit another process prematurely.
-        workers = min(AUDIO_PROVIDERS["youtube"][0], memory_download_limit()[0]) + PROCESSING
+        workers = min(AUDIO_PROVIDERS["youtube"][0] + 2 * PROCESSING,
+                      memory_download_limit()[0] + PROCESSING)
         with resource_slot(folder.parent / ".kara-youtube-travailleurs", workers) as worker:
             check_youtube()
             result = run(label, command, progress=progress, download=True, announce=False, disk=folder,
@@ -810,6 +812,12 @@ def sort_audio(batch, progress, album_artist, receipt, *, preserve_tags=False, f
                 progress.issue("Tri dans l’audiothèque", "processing", "Rapport du tri absent.")
             return 0, [], {}
         data = json.loads(report.read_text(encoding="utf-8"))
+        if not preserve_tags:
+            for path, proof in data.get("verified", {}).items():
+                tags = proof["tags"]
+                if video := source_video(tags.get("purl")):
+                    progress.published_facts[path] = {"token": proof["token"],
+                                                      "tags": dict(original_tags(tags), purl=f"https://www.youtube.com/watch?v={video}")}
         tracks = available_tracks(data["tracks"], SHARED_LIBRARY)
         if len(tracks) != len(data["tracks"]):
             progress.issue("Tri dans l’audiothèque", "path", "Une destination publiée est inaccessible.")
@@ -1348,7 +1356,8 @@ def import_entries(item, root, inbox, previous, stop, seen, reader, source, refe
                 def received(task):
                     return task, receive(task)
 
-                with track_results(pool, received, pending_entries()) as results:
+                tasks = list(pending_entries()) if pool is not None else pending_entries()
+                with track_results(pool, received, tasks) as results:
                     for (number, name, entry, provider_tags, stage, _), (checksum, error) in results:
                         draft = folder / stage
                         if folder.is_dir() and not folder.is_symlink():
@@ -1625,8 +1634,12 @@ def remember_youtube(item, inbox):
         for value in pending:
             target = Path(value)
             try:
-                with resource_slot(inbox / ".kara-traitements", PROCESSING):
-                    tags, _ = probe(target, include_duration=True, include_codec=True)
+                proof = item.progress.published_facts.get(value, {})
+                if proof.get("token") == document(stamp(target.lstat())):
+                    tags = proof["tags"]
+                else:
+                    with resource_slot(inbox / ".kara-traitements", PROCESSING):
+                        tags, _ = probe(target, include_duration=True, include_codec=True)
                 external = source_video(tags.get("purl"))
                 if not external:
                     continue
@@ -1993,7 +2006,7 @@ def prepare_batch(urls, progress, stop, previous, *, titles=None, on_album=None,
         # The subprocesses waiting for a provider slot or CPU stay bounded
         # independently of the number of albums in the lot.
         progress.track_pools = {service: workers.enter_context(ThreadPoolExecutor(
-                                    max_workers=capacity + PROCESSING if service == "youtube" else capacity))
+                                    max_workers=capacity + 2 * PROCESSING if service == "youtube" else capacity))
                                 for service, (capacity, _) in AUDIO_PROVIDERS.items()}
         results = album_results()
         workers.callback(results.close)
