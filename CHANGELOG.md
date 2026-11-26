@@ -2,6 +2,7 @@
 
 ## En développement
 
+- Afficher en parallèle les débits et la vérification USB ainsi que l’indexation Android, avec un bilan des temps par phase dans la console.
 - Actualiser la salle et le navigateur à chaque lot de publications vérifiées et régler les reçus d’intégration en arrière-plan.
 - Réapprovisionner la fenêtre de téléchargement depuis les résultats réseau et réutiliser les preuves du tri dans le registre YouTube.
 - Publier les pistes vérifiées pendant les transferts suivants et livrer leur reçu à l’index V2 dès le tri.
