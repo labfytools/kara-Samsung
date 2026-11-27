@@ -55,6 +55,8 @@ def evaluate():
     for value in jobs.values():
         if sha(Path('private/jobs')/value['job']/'complete.json')!=value['receipt_sha']:raise ValueError('invalid seal')
     out=[];summary={}
+    resource_receipts=[json.loads(p.read_text()) for p in Path('private/resources').glob('*.json')]
+
     for n,(lang,stem) in plan['recordings'].items():
         dst=folder/n
         for field in ('words','lines'):
@@ -77,8 +79,18 @@ def evaluate():
             predicted=[r['observation'] for r in rows];plain=d/'lines.draft.lrc'
             display=validate(plain.read_text(),False) if plain.exists() else []
             if plain.exists() and display!=validate((d/'words.draft.lrc').read_text(),True):raise ValueError('LRC roundtrip')
-            exact=sum(any(tuple(words(line['lyrics_line']))==tuple(words(text)) and abs(float(line['start_time'])-t)<=.5 for line in ll) for t,text in display)
-            out.append(dict(case=n,method=method,language=lang,matched_source_units=sum(i is not None for i in idx),exact_word_sequence=hyp==rtxt,
+            from free_study import count_pairs
+            exact=count_pairs([(tuple(words(l['lyrics_line'])),float(l['start_time'])) for l in ll],[(tuple(words(t)),s) for s,t in display],.5)
+            # Only exact job-stamped stems, ASR and decisions count here.
+            # Record guarded compute separately from wall time waiting in the queue.
+            prefix=job['job']
+            scopes=[r for r in resource_receipts if any(arg==prefix or Path(arg).name.startswith(prefix+'-') for arg in r['experiment'])]
+            if not scopes:raise ValueError('missing job resource record')
+            cost=dict(guarded_compute_s=round(sum(q['elapsed'] for q in scopes),3),
+                peak_scope_mib=round(max(q['scope_peak_bytes'] for q in scopes)/1024**2,1),
+                peak_cpu=max(q['peaks']['cpu'] for q in scopes),peak_gpu=max(q['peaks']['gpu'] for q in scopes),
+                guards=sum(q['code']==2 for q in scopes))
+            out.append(dict(case=n,method=method,language=lang,job=prefix,receipt_sha256=job['receipt_sha'],**cost,matched_source_units=sum(i is not None for i in idx),exact_word_sequence=hyp==rtxt,
                 exported=len(display),exported_line500=exact,wall_seconds=json.loads((d/'complete.json').read_text())['wall_seconds'],
                 **metrics(predicted,idx,truth,ref_lines)))
     write_table('sealed',out)

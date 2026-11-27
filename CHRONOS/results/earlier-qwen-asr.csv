@@ -1,0 +1,4 @@
+excerpt,units,qwen_errors,turbo_errors,seconds,backend,source
+rap francais,37,13,12,3.31,Vulkan0,c731d90e21a67387c0e54ead2ae9704116c7d5e8c216237dad3d61fb8d6ce7e9
+reggae,6,4,4,2.05,Vulkan0,c731d90e21a67387c0e54ead2ae9704116c7d5e8c216237dad3d61fb8d6ce7e9
+rap americain,12,6,8,2.19,Vulkan0,c731d90e21a67387c0e54ead2ae9704116c7d5e8c216237dad3d61fb8d6ce7e9

@@ -55,3 +55,7 @@ Les statistiques distinguent les lignes exportées et les seuls premiers mots, l
 ## Chant mélodique et phonèmes manuels
 
 Un diagnostic sur deux interprétations de NUS-48E compare les temps phonétiques à des bornes annotées. Le laboratoire charge la tête anglaise SingAlign sur HuBERT avec ses poids vérifiés, compare CTC et frontières de trames et teste les fenêtres de lignes déterminées automatiquement. La piste de recherche, ses licences, la séparation des cohortes et les limitations du lecteur sont documentées.
+
+## Consolidation des preuves par enregistrement
+
+Le banc relit les brouillons exportés avec le parseur Kara, distingue les méthodes et les cohortes, puis vérifie les dénominateurs de chaque contrôle. Les résumés conservent les comptages par titre, langue et genre, ainsi que les temps CPU et Vulkan observés. L’historique Qwen est relié aux reçus de configuration et aux empreintes des poids.

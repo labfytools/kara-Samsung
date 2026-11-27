@@ -2,7 +2,8 @@
 import json,sys
 from pathlib import Path
 from common import sha,atomic
-from lrc import export,validate
+from lrc import validate
+from draft_cache import example
 from preliminary import gold
 def run(n):
     decisions=Path('private/decisions')/n/'clean.json';d=json.loads(decisions.read_text())
@@ -11,8 +12,7 @@ def run(n):
     obs=[x if x and (x['acoustic'] or x['lexical']) else None for x in d['rows']]
     dest=Path('private/examples');dest.mkdir(exist_ok=True)
     path=dest/(n+'-'+sha(decisions)[:12]); provenance={'source_sha256':d['source_sha'],'text_sha256':sha(text),'policy_sha256':d['policy'],'decisions_sha256':sha(decisions),'recording':n}
-    if not path.exists():export(path,lines,obs,provenance)
-    elif json.loads((path/'draft.json').read_text())['provenance']!=provenance:raise ValueError('example identity')
+    example(path,lines,obs,provenance)
     published=(path/'lines.draft.lrc').exists()
     plain=validate((path/'lines.draft.lrc').read_text(),False) if published else []
     rich=validate((path/'words.draft.lrc').read_text(),True) if published else []

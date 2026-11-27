@@ -1,5 +1,5 @@
 """Build shareable receipts from local experiments without lyrics or system paths."""
-import bisect,csv,datetime,json,re,sys
+import bisect,csv,datetime,fcntl,json,os,re,sys,tempfile
 from pathlib import Path
 from common import atomic,sha
 from score import metrics
@@ -7,12 +7,24 @@ from preliminary import gold
 
 def write_table(name,rows):
     if not rows:raise ValueError('empty '+name)
-    folder=Path('results');atomic(folder/(name+'.json'),rows)
-    dest=folder/(name+'.csv');tmp=dest.with_suffix('.tmp')
-    with tmp.open('w') as f:
-        writer=csv.DictWriter(f,fieldnames=list(dict.fromkeys(k for r in rows for k in r)),lineterminator='\n')
-        writer.writeheader();writer.writerows(rows)
-    tmp.replace(dest)
+    folder=Path('results');locks=Path('private/table-locks');locks.mkdir(exist_ok=True)
+    if Path(name).name!=name:raise ValueError('table name must be local')
+    dest=folder/(name+'.csv')
+    # Publishers serialize by table. An observer that sees the new JSON
+    # receipt can already read the corresponding durable CSV. A killed writer
+    # leaves the previous JSON canonical and a replay reconstructs the CSV.
+    with (locks/(name+'.lock')).open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        with tempfile.NamedTemporaryFile(mode='w',dir=folder,prefix='.'+name+'.',newline='',delete=False) as stream:
+            tmp=Path(stream.name)
+            try:
+                fields=list(dict.fromkeys(k for r in rows for k in r))
+                writer=csv.DictWriter(stream,fieldnames=fields,lineterminator='\n')
+                writer.writeheader();writer.writerows(rows)
+                stream.flush();os.fsync(stream.fileno());stream.close()
+                os.replace(tmp,dest)
+                atomic(folder/(name+'.json'),rows)
+            finally:tmp.unlink(missing_ok=True)
 
 def historical():
     root=next((Path.home()/'.local/state/kara').glob('phoneme-optimal.*/rap-benchmark.json')).parent

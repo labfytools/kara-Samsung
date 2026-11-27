@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+for id do
+  dir=$(jq -er --arg id "$id" '.[$id].folder' results/corpus.json)
+  lang=$(jq -er --arg id "$id" '.[$id].Language' results/catalogue.json)
+  ph=en-us; [[ $lang == French ]] && ph=fr-fr
+  ./retry-resource ./run multilingual.py "$id-mix" "$dir/audio.mp3" "private/inputs/$id/lyrics.txt" "$ph" clean
+done

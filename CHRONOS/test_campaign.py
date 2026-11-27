@@ -41,3 +41,18 @@ class CorroborationTests(unittest.TestCase):
         self.assertIsNone(decision(a,None,'supported_pair'))
         self.assertIsNone(decision(a,dict(b,start=2.301),'supported_pair'))
         self.assertEqual(decision(a,b,'supported_pair')['start'],2.)
+
+class ResultPublicationTests(unittest.TestCase):
+    def test_two_publishers_leave_matching_table_and_receipt(self):
+        import csv,json,os,subprocess,sys,tempfile
+        from pathlib import Path
+        lab=Path(__file__).resolve().parent
+        env=dict(os.environ,PYTHONPATH=os.pathsep.join([str(lab),str(lab.parent/'bin')]),OPENBLAS_NUM_THREADS='1')
+        code="from evidence import write_table\nimport sys\nfor i in range(3):write_table('shared',[dict(writer=sys.argv[1],row=j) for j in range(12)])"
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);(root/'private').mkdir();(root/'results').mkdir()
+            jobs=[subprocess.Popen([sys.executable,'-c',code,str(i)],env=env,cwd=root) for i in range(2)]
+            self.assertEqual([p.wait(timeout=20) for p in jobs],[0,0])
+            ref=json.loads((root/'results/shared.json').read_text())
+            with (root/'results/shared.csv').open() as f:written=list(csv.DictReader(f))
+            self.assertEqual([(v['writer'],v['row']) for v in ref],[(v['writer'],int(v['row'])) for v in written])

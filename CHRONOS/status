@@ -15,17 +15,23 @@ def last(test):return next((s for s in reversed(lines) if test(s)),'—')
 def hh(s):
     s=max(0,int(s));return f'{s//3600} h {s//60%60:02} min'
 q=Path('results/qualification');scored=[n for n in plan['final'] if (q/(n+'.json')).exists()]
-print('CHRONOS |', 'Mission close' if done.exists() else 'Qualification et essais comparatifs')
+phase='Qualification et essais comparatifs'
+if Path('results/verification.json').exists():phase='Consolidation et vérification finale'
+print('CHRONOS |', 'Mission close' if done.exists() else phase)
 print('Écoulé',hh(now-start),'| Budget restant à cet instant',hh(deadline-now))
 print('Jamendo ·',len(scored),'/',len(plan['final']),'au protocole initial')
 for file,key,folder,pattern,label in [('second-cohort.json','new_validation','results/verifier','{}.json','présence conditionnelle'),
-    ('joint-design.json','new_validation','results','joint-{}.json','contrôle sur six artistes')]:
+    ('joint-design.json','new_validation','results','joint-{}.json','contrôle sur six artistes'),
+    ('phrase-design.json','new_validation','results','phrases-{}.json','localisation de phrases')]:
     if Path(file).exists():
         cohort=read(file)[key];print(label,'·',sum((Path(folder)/pattern.format(n)).exists() for n in cohort),'/',len(cohort))
+if Path('sealed-design.json').exists():
+    lock=Path('private/sealed/predicted.json')
+    print('CLI sur textes officiels ·', '4 sorties scellées' if lock.exists() else 'scellement des quatre sorties en cours')
 command=last(lambda s:' · ' in s and ' -Bu ' in s)
 print('Dernier traitement ·',command)
 backends={'asr':'whisper.cpp Vulkan','teacher':'HeartTranscriptor Vulkan','free_path':'Huang torch CPU','separate':'HTDemucs torch CPU',
-          'decoder_parity':'Transformers FP32 CPU ou whisper.cpp Vulkan suivant le mode','occlusion':'HeartTranscriptor Vulkan',
+          'hfa_study':'SingAlign / HuBERT torch CPU','nus_study':'phonèmes manuels, torch CPU ou Viterbi CPU','decoder_parity':'Transformers FP32 CPU ou whisper.cpp Vulkan suivant le mode','occlusion':'HeartTranscriptor Vulkan',
           'parakeet':'Parakeet ONNX CPU','unmix':'UMX-HQ ONNX CPU','multilingual':'Huang torch CPU','phonetic':'Wav2Vec2 ONNX CPU'}
 m=re.search(r'-Bu (?:.*/)?([\w-]+)\.py',command)
 if m:print('Modèle et backend de cette étape ·',backends.get(m.group(1),'calcul ou analyse CPU'))
@@ -42,4 +48,10 @@ if summary:
 for f,label in [('results/occlusion-selection.json','Masquage local'),('joint-protocol.json','Classifieur de présence')]:
     if Path(f).exists():
         r=read(f);print(label,'·',('retenu' if r['promoted'] else 'écarté'), '· gain sur le moins bon titre de réglage',f"{100*r['gain']:+.2f} points" if r['gain'] is not None else 'aucun seuil admissible')
+if Path('clock-protocol.json').exists():
+    c=read('clock-protocol.json');print('Sélection locale des horloges ·',c['eligible'],'seuil(s) respectant les deux références rap et les deux chansons de réglage')
+if Path('phrase-protocol.json').exists():
+    c=read('phrase-protocol.json');print('Vérification de présence par phrase ·','soutien positif au réglage' if c['positive'] else 'aucun seuil utile satisfaisant les contrôles artificiels')
+if Path('results/held-notes.json').exists():
+    print('Chant tenu conditionné au texte ·',', '.join(str(r['at300'])+'/'+str(r['total'])+' '+r['language'] for r in read('results/held-notes.json')),'à ±300 ms')
 print('Journal ·',str((root/'live.log').resolve()))

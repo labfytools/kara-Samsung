@@ -1,0 +1,25 @@
+#!/bin/bash
+# Read the completed, recording-keyed receipts. Never generate model predictions here.
+set -eu
+cd "$(dirname "$0")"
+export PYTHONPATH="$(realpath ../bin)" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+A=(peyote falling fire wrong rnb popen statement rockfr reggaefr popfr confession)
+B=(blues metal metalfr indiefr)
+old=(embers hila crowd seculaire)
+case "$1" in
+  primary)
+    python evaluate.py "${old[@]}" "${A[@]}" "${B[@]}" musdb1 musdb2
+    python export-evidence.py "${old[@]}" "${A[@]}" "${B[@]}"
+    python aggregate.py
+    python alignment_effects.py diagnose "${old[@]}" "${A[@]}" "${B[@]}"
+    python alignment_effects.py propagation "${A[@]}"
+    python score.py embers hila ;;
+  all)
+    python overview.py
+    python difficulty.py
+    python evidence.py historical explore resources
+    python resource_summary.py
+    python audit_local.py verify
+    python verify_campaign.py ;;
+  *) exit 64;;
+esac
