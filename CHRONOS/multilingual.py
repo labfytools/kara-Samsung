@@ -107,7 +107,8 @@ def run(name,audio,text,language,clean_only=False):
     print(name,'Huang CPU',len(lp),'frames',round(el,2),'s',flush=True)
     phone=phonemizer(language)
     d=Path('private/multilingual')/name;d.mkdir(parents=True,exist_ok=True)
-    lines=[l.split() for l in text.read_text().splitlines() if l.strip()]
+    # Preserve the exact source digest while matching the CLI's UTF-8 BOM handling.
+    lines=[l.split() for l in text.read_text(encoding='utf-8-sig').splitlines() if l.strip()]
     # The candidate may receive a single word or line. Corruption fixtures
     # belong exclusively to the benchmark and must never constrain that API.
     signature=[saved['array_sha'],text_hash,language,sha(__file__),sha('../bin/_kara_ctc.py'),sha('trials.py'),sha('extras.py')]

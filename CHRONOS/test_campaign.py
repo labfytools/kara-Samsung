@@ -74,3 +74,11 @@ class ArtificialLinesTests(unittest.TestCase):
         self.assertEqual(new, {1, 2})
         self.assertEqual([lines[i] for i in sorted(new)], words[:2])
         self.assertEqual(layout(words, 'tail'), (words+words[:2], {4, 5}))
+
+class KaraFractionTests(unittest.TestCase):
+    def test_colon_and_decimal_marks_share_karas_fraction_scale(self):
+        from lrc import validate
+        self.assertEqual(validate('[00:01:04]<00:01.040>Une <00:02:4>note',True),
+                         [(1.04, 'Une note')])
+        with self.assertRaises(ValueError):
+            validate('[00:01:04]<00:01.041>Une',True)

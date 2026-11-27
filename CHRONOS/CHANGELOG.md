@@ -69,3 +69,5 @@ Le contrôle des faux refrains restitue leurs retours à la ligne avant le choix
 La vérification conditionnelle dispose de résultats complets sur quatre artistes et d’un transfert sur six autres. Les tableaux conservent les douze textes de chaque essai, dont onze contrôles, et les refus au dénominateur.
 
 Les quatre prédictions sur les textes officiels de Songwriterz et LAW’ ont été scellées avant le téléchargement des annotations de mots et de lignes. Le banc relit les fichiers du CLI, vérifie les empreintes des quatre résultats, et mesure leurs lignes complètes et leur coût protégé.
+
+Après le scellement, le lecteur de texte du phonémiseur a été harmonisé avec celui du CLI pour les fichiers UTF-8 avec marque initiale. Le validateur de LRC comprend les deux séparateurs de fraction du lecteur Kara et signale les fichiers physiques dépourvus de ligne synchronisée.

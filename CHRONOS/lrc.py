@@ -19,8 +19,10 @@ def validate(text,enhanced):
         start=STAMP.match(row)
         if not start:raise ValueError('line timestamp')
         def seconds(value):
-            m,s=value[1:-1].split(':')
-            return int(m)*60+float(s)
+            # Both supported separators have identical millisecond semantics
+            # in Kara. Apply its grammar to line and word delimiters alike.
+            m,s,frac=STAMP.fullmatch('['+value[1:-1]+']').groups()
+            return int(m)*60+int(s)+int((frac or '').ljust(3,'0'))/1000
         t=seconds(start[0])
         if t<=previous:raise ValueError('time order')
         words=row[start.end():]
@@ -76,4 +78,6 @@ if __name__=='__main__':
     ap=argparse.ArgumentParser(description='Valider un brouillon LRC CHRONOS et le relire avec le parseur Kara.')
     ap.add_argument('file',type=Path);ap.add_argument('format',choices=('standard','enhanced'))
     opts=ap.parse_args()
-    print(len(validate(opts.file.read_text(encoding='utf-8-sig'),opts.format=='enhanced')),'lignes synchronisées')
+    parsed=validate(opts.file.read_text(encoding='utf-8-sig'),opts.format=='enhanced')
+    if not parsed:raise SystemExit('Aucune ligne synchronisée dans le fichier.')
+    print(len(parsed),'lignes synchronisées')
