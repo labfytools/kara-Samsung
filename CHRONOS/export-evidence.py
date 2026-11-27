@@ -28,4 +28,11 @@ def run(n):
     return dict(case=n,reference_lines=len(lines),exported_lines=k,exported_lines_at500=hits,exported_words=words,private_directory=str(path))
 if __name__=='__main__':
     records=[run(n) for n in sys.argv[1:]]
-    atomic(Path('results/lrc-coverage.json'),records)
+    import fcntl
+    target=Path('results/lrc-coverage.json')
+    # One partial replay must not erase another recording's export receipt.
+    with Path('private/export-coverage.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        previous={r['case']:r for r in json.loads(target.read_text())} if target.exists() else {}
+        previous.update({r['case']:r for r in records})
+        atomic(target,[previous[k] for k in sorted(previous)])

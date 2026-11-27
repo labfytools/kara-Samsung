@@ -26,21 +26,28 @@ def study(n):
     if d['policy']!=sha('free-protocol.json'):raise ValueError('free policy changed')
     lines=(Path('private/inputs')/n/'lyrics.txt').read_text().splitlines()
     ws=[tuple(words(w)) for l in lines for w in l.split()]
-    ts,ls=gold(n);truth=[(w,a) for w,(a,b) in zip(ws,ts,strict=True) if w and math.isfinite(a)]
-    groups=d['groups'];matches={}
-    for group in groups:
-        surface=tuple(v for r in group for v in words(r['text']))
-        for i,line in enumerate(lines):
-            if tuple(words(line))==surface:matches.setdefault(i,[]).append(group[0]['start'])
-    idx=list(ls);exact=sum(any(abs(t-ls[idx[i]])<=.5 for t in vv) for i,vv in matches.items() if math.isfinite(ls[idx[i]]))
+    ts,ls=gold(n)
+    finite=[(w or ('<unmatchable>',str(i)),a,b) for i,(w,(a,b)) in enumerate(zip(ws,ts,strict=True)) if math.isfinite(a)]
+    truth=[(w,a) for w,a,_ in finite];groups=d['groups']
+    line_truth=[(tuple(words(line)),t) for line,t in zip(lines,ls.values(),strict=True) if math.isfinite(t)]
+    line_pred=[(tuple(v for r in group for v in words(r['text'])),group[0]['start']) for group in groups]
+    exact=count_pairs(line_truth,line_pred,.50)
     records=[]
     for stage,rows in [('proposals',d['rows']),('draft',[r for g in groups for r in g])]:
         hyp=[(tuple(words(r['text'])),r['start']) for r in rows]
         pairs,opt,_=align_words([w for w,t in truth],[w for w,t in hyp])
         errors=[abs(truth[i][1]-hyp[j][1])*1000 for i,j in pairs.items()]
+        ends=[(rows[j]['end']-finite[i][2])*1000 for i,j in pairs.items() if math.isfinite(finite[i][2])]
+        signed=[(hyp[j][1]-truth[i][1])*1000 for i,j in pairs.items()]
+        def quant(values,q):return round(float(np.percentile(values,q)),1) if len(values) else None
         counts={f'at{x}':count_pairs(truth,hyp,x/1000) for x in [100,300,500,1000]}
         records.append(dict(case=n,stage=stage,reference_words=len(truth),emitted=len(hyp),**counts,
-            lexical_lcs=opt,unmatched_at_any_time=len(hyp)-opt,unmatched_within_1s=len(hyp)-counts['at1000'],
+            lexical_lcs=opt,reference_without_lexical_match=len(truth)-opt,coverage_lexical=round(opt/len(truth),5),
+            reference_missed_within_1s=len(truth)-counts['at1000'],unique_end_count=len(ends),
+            unique_end_median_ms=quant(np.abs(ends),50),unique_end_p95_ms=quant(np.abs(ends),95),
+            unique_signed_start_median_ms=quant(signed,50),unique_signed_end_median_ms=quant(ends,50),
+            **{f'unique_end_at{x}':sum(abs(v)<=x+1e-8 for v in ends) for x in (100,300,500,1000)},
+            unmatched_at_any_time=len(hyp)-opt,unmatched_within_1s=len(hyp)-counts['at1000'],
             unique_lexical_pairs=len(pairs),unique_median_ms=round(float(np.median(errors)),1) if errors else None,
             unique_p95_ms=round(float(np.percentile(errors,95)),1) if errors else None,
             fragments=len(groups) if stage=='draft' else None,reference_lines=len(lines),exact_lines_at500=exact if stage=='draft' else None,

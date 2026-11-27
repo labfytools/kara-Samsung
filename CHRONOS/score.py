@@ -45,11 +45,8 @@ def variants(d):
 
 def evaluate(name):
     case=json.loads(Path('results/corpus.json').read_text())[name]
-    p=Path(case['folder'])
-    with (p/'manual.csv').open() as f:
-        truth=[(float(r['word_start']),float(r['word_end'])) for r in csv.DictReader(f)]
-    lines=(Path('private/inputs')/name/'lyrics.txt').read_text().splitlines()
-    starts=np.cumsum([0]+[len(l.split()) for l in lines[:-1]])
+    from preliminary import gold
+    truth,starts=gold(name)
     output=[]
     for source in sorted((Path('private/predictions')/name).glob('*.json')):
         d=json.loads(source.read_text())

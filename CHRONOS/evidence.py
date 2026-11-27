@@ -1,5 +1,5 @@
 """Build shareable receipts from local experiments without lyrics or system paths."""
-import csv,datetime,json,sys
+import bisect,csv,datetime,json,re,sys
 from pathlib import Path
 from common import atomic,sha
 from score import metrics
@@ -52,8 +52,27 @@ def explore():
         if f.exists():collect(case,'TIFA on inferred windows',f)
     write_table('exploratory',out)
 
+def execution_log():
+    # The exclusive compute lock makes each command's output contiguous. Use
+    # the receipt timestamp and exact arguments before attributing a GPU pass.
+    headers=[];blocks=[]
+    for line in Path('private/live.log').read_text().splitlines():
+        match=re.match(r'^(\d{4}-\d{2}-\d{2}T\S+) · (.+)$',line)
+        if match:
+            try:t=datetime.datetime.fromisoformat(match[1]).timestamp()
+            except ValueError:continue
+            headers.append(t);blocks.append((match[2],[]))
+        elif blocks:blocks[-1][1].append(line)
+    def evidence(start,args):
+        i=bisect.bisect_right(headers,start+.01)-1
+        for ix in range(i,max(-1,i-3),-1):
+            cmd,lines=blocks[ix]
+            if headers[ix]<=start+.01 and start-headers[ix]<10 and cmd.endswith(' '.join(args)):return lines
+        return None
+    return evidence
+
 def resources():
-    data=[];root=Path('private/resources')
+    data=[];root=Path('private/resources');trace=execution_log()
     for f in sorted(root.glob('*.json')):
         d=json.loads(f.read_text());args=d['experiment']
         ix=next((i for i,v in enumerate(args) if v.endswith('.py')),None)
@@ -64,12 +83,32 @@ def resources():
         backend={'asr':'whisper.cpp Vulkan','teacher':'whisper.cpp Vulkan','occlusion':'whisper.cpp Vulkan','tifa_local':'tifa.cpp Vulkan',
                  'unmix':'ONNX CPU','phonetic':'ONNX CPU','parakeet':'ONNX CPU','separate':'torch CPU','multilingual':'torch CPU',
                  'augment':'torch CPU','syllables':'torch CPU'}.get(script,'CPU')
+        if script=='decoder_parity':backend='Transformers FP32 CPU' if label=='reference' else 'whisper.cpp Vulkan'
+        if script in ('phrases','free_path','speech_clock','nus_study','hfa_study'):backend='torch CPU et calcul local'
+        if script=='asr':
+            source=Path('private/asr')/(label+'-'+op+'.json')
+            receipt=json.loads(source.read_text()) if source.exists() else {}
+            observed=receipt.get('identity',{}).get('backend_observed')
+            assurance=observed or 'aucun reçu complet'
+        elif script in ('teacher','occlusion','decoder_parity','tifa_local'):
+            assurance='initialisation Vulkan contrôlée lors du calcul natif' if backend!='Transformers FP32 CPU' else 'tenseurs FP32 CPU'
+        else:assurance='CPU sélectionné par le programme'
+        lines=trace(d['start'],args)
+        work='calcul CPU ou étape de dépouillement'
+        if script in ('asr','teacher','occlusion','separate','unmix','phonetic'):
+            prefixes={'asr':'ASR ','teacher':'teacher ','occlusion':'Occlusion ','separate':'Demucs ','unmix':'{"phase":"unmix"}','phonetic':label+' phonetic '}
+            if lines is None:work='trace de ce scope indisponible'
+            elif any(l.startswith(prefixes[script]) for l in lines):work='calcul acoustique observé'
+            else:work='aucune nouvelle fenêtre acoustique observée'
+            if d['code']==0 and work=='aucune nouvelle fenêtre acoustique observée':
+                assurance='parcours terminé, aucun nouveau calcul de fenêtre attesté'
         why=d.get('reason')
         data.append(dict(receipt=f.name,sha256=sha(f),stage=script,case=label,variant=op,
-            started=datetime.datetime.fromtimestamp(d['start'],datetime.timezone.utc).isoformat(),elapsed_s=round(d['elapsed'],3),
+            attestation=assurance if d['code']==0 else 'tentative interrompue ou en erreur',
+            execution=work,started=datetime.datetime.fromtimestamp(d['start'],datetime.timezone.utc).isoformat(),elapsed_s=round(d['elapsed'],3),
             code=d['code'],protection=why,backend=backend if d['code']==0 else 'tentative '+backend,
             scope_peak_mib=round(d['scope_peak_bytes']/1024**2,1),cpu_peak_c=d['peaks']['cpu'],gpu_peak_c=d['peaks']['gpu'],
-            minimum_available_mib=round(d['min_available_mib'],1),peak_psi_avg10=d['peaks']['psi']))
+            minimum_available_mib=round(d['min_available_mib'],1),peak_psi_avg10=d['peaks']['psi'],peak_psi_full_avg10=d['peaks'].get('psi_full')))
     write_table('resources',data)
 if __name__=='__main__':
     for name in sys.argv[1:] or ['historical','explore','resources']:

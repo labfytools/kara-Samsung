@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export PYTHONPATH="$(realpath ../bin)" OPENBLAS_NUM_THREADS=1
+id=rep-hila;audio="$(jq -er .hila.folder results/corpus.json)/audio.mp3"
+./retry-resource ./guarded ../../kara-Samsung/.runtime/omega-ii/ctc/venv/bin/python -Bu unmix.py "$id" "$audio"
+./retry-resource ./run multilingual.py "$id-umx" "private/umx/$id/vocals.wav" private/inputs/hila/lyrics.txt en-us clean
+./retry-resource ./run asr.py "$id" "private/umx/$id/vocals.wav" en turbo
+./retry-resource ./guarded /usr/bin/python -Bu repeatability.py

@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export PYTHONPATH="$(realpath ../bin)" OPENBLAS_NUM_THREADS=1
+python held-study.py prepare
+for lang in de es;do
+ id=held-$lang
+ ./retry-resource ./guarded ../../kara-Samsung/.runtime/omega-ii/ctc/venv/bin/python -Bu unmix.py "$id" "private/held/$id/audio.mp3"
+ ./retry-resource ./run multilingual.py "$id-umx" "private/umx/$id/vocals.wav" "private/held/$id/lyrics.txt" "$lang" clean
+done
+python held-study.py score

@@ -47,3 +47,7 @@ Le candidat vérifie l’identité PCM décodée et conserve le texte source exa
 ## Comparaison de deux sources d’un même enregistrement
 
 Le comparateur de sources ne compte que les formes propres à chaque proposition, corroborées par la transcription libre et le test acoustique sur au moins deux lignes. Le résultat est une préférence pour examen ou une abstention. Les répétitions partagées, le texte original et les formulations concurrentes restent conservés.
+
+## Dénominateurs, contrôle du lecteur et coûts réels
+
+Les statistiques distinguent les lignes exportées et les seuls premiers mots, les abstentions et les fins. La transcription libre est dépouillée par correspondances lexicales ordonnées et erreurs temporelles. Le relevé matériel distingue les fenêtres acoustiques réellement observées des relectures de cache. Le contrôle de compatibilité appelle le lecteur de fichier de l’interface Strawberry. L’essai d’horloge et la répétition indépendante sur HILA possèdent leurs propres reçus.

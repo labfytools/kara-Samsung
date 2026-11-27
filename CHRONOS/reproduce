@@ -1,0 +1,41 @@
+#!/bin/bash
+# Scheduled users select one registered study. Outputs live under this worktree.
+set -eu
+cd "$(dirname "$0")"
+export PYTHONPATH="$(realpath ../bin)" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
+case "${1:-help}" in
+  tests)
+    ./build-phrases
+    python -m unittest -v test_lab test_extensions test_decisions test_retrieval test_campaign
+    python lrc.py examples/format/lines.draft.lrc standard
+    python lrc.py examples/format/words.draft.lrc enhanced
+    python player_check.py;;
+  first)
+    ids=(peyote fire popen confession popfr falling wrong rnb reggaefr rockfr statement)
+    ./qualify-audio "${ids[@]}"
+    ./retry-resource ./guarded /usr/bin/python -Bu evaluate.py "${ids[@]}"
+    ./retry-resource ./guarded /usr/bin/python -Bu export-evidence.py "${ids[@]}" ;;
+  presence)
+    ./second-audio blues metal metalfr indiefr
+    ./retry-resource ./guarded /usr/bin/python -Bu verifier_study.py blues metal metalfr indiefr ;;
+  free)
+    ids=(electro duet indieen rapfr country2 pop2fr)
+    CHRONOS_CORPUS=results/joint-corpus.json ./second-audio "${ids[@]}"
+    ./free-audio "${ids[@]}"
+    ./retry-resource ./guarded /usr/bin/python -Bu free_study.py "${ids[@]}" ;;
+  phrases)
+    ./phrase-audio indie2 stripped rock2fr pop3fr
+    ./retry-resource ./guarded /usr/bin/python -Bu phrase_study.py indie2 stripped rock2fr pop3fr ;;
+  sealed)
+    python sealed.py prepare
+    python sealed.py run
+    python sealed.py score ;;
+  phones) ./manual-phones;;
+  hfa) ./hfa-study;;
+  sources) ./rank-sources;;
+  resource-report)
+    python evidence.py resources
+    python resource_summary.py ;;
+  help) echo 'Usage: ./reproduce {tests|first|presence|free|phrases|sealed|phones|hfa|sources|resource-report}';;
+  *) exit 64;;
+esac
