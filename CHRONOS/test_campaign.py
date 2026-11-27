@@ -31,3 +31,13 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(prefer(common,source)['preferred_for_review'],'right')
         for w in source[-1]['words']:w['observation']=None
         self.assertEqual(prefer(source,common)['preferred_for_review'],'undetermined')
+
+class CorroborationTests(unittest.TestCase):
+    def test_time_stays_on_selected_path_and_refusals_propagate(self):
+        from corroborate import decision
+        a=dict(start=2.,end=2.4,lexical=False,acoustic=True)
+        b=dict(start=2.3,end=2.6)
+        self.assertIsNone(decision(a,b,'lexical_pair'))
+        self.assertIsNone(decision(a,None,'supported_pair'))
+        self.assertIsNone(decision(a,dict(b,start=2.301),'supported_pair'))
+        self.assertEqual(decision(a,b,'supported_pair')['start'],2.)

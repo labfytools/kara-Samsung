@@ -1,0 +1,7 @@
+{
+  "stage": "Comparaison en lecture seule des deux méthodes déjà figées sur le même audio et le même texte.",
+  "markers": ["supported_pair","lexical_pair"],
+  "rule": "Conserver le temps du parcours A si B2 a retenu ce même mot et si les deux débuts sont distants d'au plus 300 ms. supported_pair admet le soutien acoustique ou lexical de A. lexical_pair exige son témoin lexical libre. Aucun vote, aucune moyenne. Les autres positions restent nulles, avec les deux origines conservées.",
+  "evaluation": "Les onze artistes du premier groupe et les quatre du second fournissent des comparaisons et onze contrôles rétrospectifs par titre. Le seuil est la tolérance de la mission. Les deux sorties de chaque titre du CLI scellé sont combinées sans régler les paramètres sur ces titres. Aucune annotation de ces deux titres présente lors de la rédaction. Compter les mots exacts sur tous les mots et les lignes entières exportées. Ne pas présenter l'accord des indices comme une vérité terrain.",
+  "publication": false
+}
