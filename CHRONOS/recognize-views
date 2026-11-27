@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+for name in embers hila; do
+ dir=$(jq -er --arg id "$name" '.[$id].folder' results/corpus.json)
+ for engine in heart turbo; do
+   ./retry-resource ./run asr.py "$name-mix" "$dir/audio.mp3" en "$engine"
+   if [[ -f private/stems/$name/vocals.wav ]]; then
+     ./retry-resource ./run asr.py "$name-demucs" "private/stems/$name/vocals.wav" en "$engine"
+   fi
+ done
+done

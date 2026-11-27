@@ -1,0 +1,10 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export PYTHONPATH="$(realpath ../bin)" OPENBLAS_NUM_THREADS=1 HF_HUB_OFFLINE=1 OMP_NUM_THREADS=2
+for id in "$@"; do
+ lang=en; [[ "$id" == seculaire ]] && lang=fr
+ audio="private/umx/$id/vocals.wav"
+ ./retry-resource ./guarded ../../kara-Samsung/.runtime/omega-ii/ctc/venv/bin/python -Bu parakeet.py "$id" "$audio"
+ ./retry-resource ./run asr.py "$id" "$audio" "$lang" v2
+done

@@ -16,14 +16,18 @@ def run(name,audio,lang,backend):
     folder=Path('private/asr');folder.mkdir(exist_ok=True)
     if backend=='heart':
         binary=Path('private/heart/decoder').resolve();weights=Path('private/heart/q5.bin').resolve()
-    else:
+    elif backend=='v2':
+        binary=Path('private/whisper-v2/decoder').resolve();weights=Path('private/whisper-v2/large-v2.bin').resolve()
+    elif backend=='turbo':
         binary=Path.home()/'.cache/kara/native/turbo-1dd3cda59e52f667597c633d'
         weights=Path('../../kara-Samsung/.runtime/preparation-perf/models/ggml-large-v3-turbo-q5_0.bin')
         if not weights.is_file():
             from _kara_turbo import MODEL
             weights=MODEL
+    else:
+        raise ValueError('unknown ASR model')
     file=folder/(name+'-'+backend+'.json')
-    key=[sha(audio),sha(weights),sha(binary),lang,25,2,'beam2',sha(__file__)]
+    key=[sha(audio),sha(weights),sha(binary),lang,25,2,'beam2' if backend=='heart' else 'beam3',sha(__file__)]
     previous=json.loads(file.read_text()) if file.exists() else {}
     if previous.get('key')!=key:previous={}
     if previous.get('complete'):return

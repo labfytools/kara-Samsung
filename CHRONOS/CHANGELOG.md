@@ -27,3 +27,7 @@ Le candidat conserve un résultat immuable par identité de contenu et d’impl�
 ## Probabilités conditionnelles et masquage
 
 Le protocole sélectionne les seuils sur quatre artistes de développement et de réglage, avant dépouillement des quatre artistes supplémentaires. Le masquage temporel possède sa propre règle de promotion préenregistrée.
+
+## Diagnostics de reconnaissance et de montage
+
+Le dépouillement compare les mots libres de quatre décodeurs et les contrôles étrangers. L’audit F16 vérifie les coefficients de HeartTranscriptor contre le SafeTensors. Les transformations de vitesse et de durée ainsi que les deux éditions de No Sympathy possèdent des comptes séparés.
