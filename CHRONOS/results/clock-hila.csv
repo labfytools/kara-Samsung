@@ -1,0 +1,3 @@
+case,method,total,aligned,unlocated,coverage,at100,at300,at500,at1000,median,p95,end_median,end_p95,lines,line500,fake,false_accepted,disorder,input_words,input_accepted,input_refused,missing_from_text,refused_present,start_signed_median,end_signed_median,ends_scored,lines_scored,line_median,line_p95,end_at100,end_at300,end_at500,end_at1000,line_at100,line_at300,line_at500,line_at1000,speech_words
+hila,singing,322,322,0,1.0,271,302,304,311,36.9,696.8,180.4,1623.5,58,55,0,0,0,322,322,0,0,0,2.6,-180.4,322,58,36.9,288.1,88,229,265,298,47,55,55,56,
+hila,speech,322,322,0,1.0,251,290,297,311,50.3,672.4,114.8,1036.9,58,49,0,0,4,322,322,0,0,0,14.4,-93.9,322,58,52.4,1461.1,146,254,280,305,39,49,49,52,

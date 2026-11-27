@@ -1,0 +1,3 @@
+case,method,total,aligned,unlocated,coverage,at100,at300,at500,at1000,median,p95,end_median,end_p95,lines,line500,fake,false_accepted,disorder,input_words,input_accepted,input_refused,missing_from_text,refused_present,start_signed_median,end_signed_median,ends_scored,lines_scored,line_median,line_p95,end_at100,end_at300,end_at500,end_at1000,line_at100,line_at300,line_at500,line_at1000,speech_words
+duet,singing,498,498,0,1.0,425,449,453,456,30.2,2119.5,99.6,1984.2,72,67,0,0,0,498,498,0,0,0,-5.0,-81.7,498,72,31.2,1737.2,250,409,433,445,61,64,67,67,
+duet,speech,498,498,0,1.0,395,421,432,438,27.6,12736.5,80.4,12607.9,72,63,0,0,14,498,498,0,0,0,15.1,-42.0,498,72,31.6,5837.7,294,401,424,437,57,62,63,63,

@@ -1,0 +1,3 @@
+case,method,total,aligned,unlocated,coverage,at100,at300,at500,at1000,median,p95,end_median,end_p95,lines,line500,fake,false_accepted,disorder,input_words,input_accepted,input_refused,missing_from_text,refused_present,start_signed_median,end_signed_median,ends_scored,lines_scored,line_median,line_p95,end_at100,end_at300,end_at500,end_at1000,line_at100,line_at300,line_at500,line_at1000,speech_words
+crowd,singing,521,521,0,1.0,489,519,521,521,36.4,109.7,85.6,211.2,82,82,0,0,0,521,521,0,0,0,-12.8,-83.4,521,82,36.0,87.8,301,518,519,521,81,82,82,82,
+crowd,speech,521,521,0,1.0,493,518,521,521,28.9,108.5,54.5,205.3,82,82,0,0,12,521,521,0,0,0,7.6,-42.9,521,82,30.6,95.5,380,512,519,521,78,81,82,82,
