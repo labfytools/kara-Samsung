@@ -40,6 +40,10 @@ def main(partial):
             if method not in grouped:continue
             rs=grouped[method];clean=next(r for r in rs if r['control']=='clean')
             negative=[r for r in rs if r['control']!='clean']
+            # Development HILA has a Demucs clean comparator only. It has
+            # no adversarial cohort for this raw separator, so keep its timing
+            # in the underlying table and omit it from paired comparisons.
+            if n=='hila' and method=='demucs_raw' and not negative:continue
             if len(negative)!=11:raise ValueError(str(file)+' incomplete controls')
             meta=CAT.get(n,{'Language':'English','Genre':'non documenté','Title':n})
             common=dict(case=n,language=meta['Language'],genre=meta['Genre'],title=meta['Title'],cohort=cohort,method=method)
