@@ -65,3 +65,12 @@ class EvidenceLabelTests(unittest.TestCase):
                                          (True, False, 'transcription'), (True, True, 'transcription et phonétique')]:
             with self.subTest(lexical=lexical, acoustic=acoustic):
                 self.assertEqual(evidence_label(dict(lexical=lexical, acoustic=acoustic)), label)
+
+class ArtificialLinesTests(unittest.TestCase):
+    def test_extra_section_and_tail_keep_their_two_visible_lines(self):
+        from negative_lines import layout
+        words=[['first'], ['second','one'], ['three'], ['last']]
+        lines, new=layout(words, 'extra_section')
+        self.assertEqual(new, {1, 2})
+        self.assertEqual([lines[i] for i in sorted(new)], words[:2])
+        self.assertEqual(layout(words, 'tail'), (words+words[:2], {4, 5}))

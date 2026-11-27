@@ -63,3 +63,5 @@ Le banc relit les brouillons exportés avec le parseur Kara, distingue les méth
 Les brouillons A disposent d’une lecture par type de preuve avec les observations de développement correspondantes. Les mots réels et les introductions artificielles conservent leurs propres dénominateurs.
 
 Le diagnostic NUS a mesuré les deux voix sur leurs frontières phonétiques manuelles. Les tableaux de la tête HuBERT rattachent le coût du passage commun à ses deux décodages et laissent le coût du comparateur Huang dans son propre reçu.
+
+Le contrôle des faux refrains restitue leurs retours à la ligne avant le choix de l’horloge. Il compte ensuite les lignes artificielles arrivées jusqu’aux deux formats LRC.
