@@ -7,7 +7,7 @@ from lexical import observed,support
 
 def gold(name):
     manifest=json.load(open('results/corpus.json'))
-    for file in ('results/second-corpus.json','results/joint-corpus.json'):
+    for file in ('results/second-corpus.json','results/joint-corpus.json','results/phrase-corpus.json'):
         if name not in manifest and Path(file).exists():manifest=json.loads(Path(file).read_text())
     case=manifest[name]
     path=Path(case['folder'])

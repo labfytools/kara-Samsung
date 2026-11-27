@@ -1,0 +1,4 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+for mode in reference f16 q5;do ./retry-resource ./run decoder_parity.py "$mode";done

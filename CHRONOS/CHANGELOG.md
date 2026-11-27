@@ -35,3 +35,7 @@ Le dépouillement compare les mots libres de quatre décodeurs et les contrôles
 ## Comparaison sur six artistes supplémentaires
 
 Les émissions chantées, le décodeur conditionné et le modèle phonétique de parole peuvent être comparés sur un troisième groupe fixé par identité d’enregistrement. Les essais incluent les paroles absentes en entrée, le choix local d’une horloge et la piste de voix spécialisée de HTDemucs-FT. Les règles de promotion sont explicites. L’évaluation compte les lignes par leur annotation propre.
+
+## Preuves de présence, d’édition et d’exécution
+
+Le décodeur F16 et son quantifié Q5 sont comparés au calcul FP32 de Transformers sur les mêmes préfixes. La lecture seule des verrous Kara donne la priorité à une session vocale. Les traitements en attente partagent le délai de reprise après un déclenchement du PSI. La comparaison de brouillons conserve chaque variante et exige une correspondance acoustique locale entre deux montages.

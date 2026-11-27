@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+mkdir -p private
+cc -std=c17 -O2 -Wall -Wextra -Werror -fsyntax-only phrase_search.c
+cc -std=c17 -O2 -Wall -Wextra -Werror -fPIC -shared phrase_search.c -o private/phrase_search.so

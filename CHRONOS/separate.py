@@ -28,7 +28,16 @@ def main(audio,name,variant="base"):
     del pcm
     center=x.mean(0);mu=center.mean();sigma=center.std();del center
     if not float(sigma)>0:raise ValueError('no varying center signal to separate')
-    net=(get_model('04573f0d',repo=weights.parent) if variant=='ft' else get_model('htdemucs')).eval()
+    if variant=='ft':
+        from fractions import Fraction
+        from demucs.htdemucs import HTDemucs
+        # Only the checked upstream archive's class and NumPy scalar metadata
+        # are admitted to the restricted PyTorch 2.6 loader.
+        admitted=[HTDemucs,Fraction,np.dtype,np.core.multiarray.scalar,type(np.dtype('float64'))]
+        with torch.serialization.safe_globals(admitted):
+            net=get_model('04573f0d',repo=weights.parent).eval()
+        if net.sources.index('vocals')!=3:raise ValueError('ensemble vocal column')
+    else:net=get_model('htdemucs').eval()
     idx=net.sources.index('vocals'); sr=44100
     sensor=next(p.parent/'temp1_input' for p in Path('/sys/class/hwmon').glob('*/name') if p.read_text().strip()=='k10temp')
     begin=time.monotonic()

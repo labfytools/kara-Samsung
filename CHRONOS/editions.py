@@ -9,6 +9,7 @@ def features(p):
     if not .1<duration<600:raise ValueError('duration')
     raw=subprocess.check_output(['ffmpeg','-nostdin','-v','error','-threads','1','-i',str(p),'-t','600','-ac','1','-ar','8000','-f','f32le','-'],timeout=60)
     sig=np.frombuffer(raw,dtype='<f4')
+    if len(sig)<1024:return np.empty((0,1),dtype='f'),duration
     frames=np.lib.stride_tricks.sliding_window_view(sig,1024)[::400]
     spectrum=np.abs(np.fft.rfft(frames*np.hanning(1024),axis=-1))
     bins=np.unique(np.round(np.geomspace(6,505,50)).astype(int))
@@ -22,7 +23,7 @@ def compare(a,b):
     # Find distinctive short acoustic landmarks, then fit one clock map.
     # Repeated motifs can be genuine secondary peaks; leave them ambiguous.
     matches=[]
-    for k in range(40,len(x)-40,60):
+    for k in (range(40,len(x)-40,60) if len(y)>50 else ()):
         ix=np.arange(-24,25,4)
         scores=sum(y[24+j:len(y)-24+j]@x[k+j] for j in ix)/len(ix)
         j=int(scores.argmax())

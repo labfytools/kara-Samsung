@@ -1,32 +1,45 @@
 #!/usr/bin/env python3
-"""Read-only Kitty dashboard. Invoke with watch -n 5 ./status."""
-import datetime,json,re
+"""Read-only Kitty supervision, including the true session budget on a short replay."""
+import datetime,json,os,re
 from pathlib import Path
-import os
 os.chdir(Path(__file__).resolve().parent)
-plan=json.loads(Path('protocol.json').read_text());root=Path('private')
-deadline=int((root/'deadline').read_text());now=datetime.datetime.now().timestamp()
-finished=(root/'done').exists()
+root=Path('private')
+def read(p):return json.loads(Path(p).read_text())
+plan=read('protocol.json');deadline=int((root/'deadline').read_text())
+sessions=sorted((root/'sessions').glob('*.json'))
+start=read(sessions[-1])['start'] if sessions else deadline-10800
+done=root/'done';now=done.stat().st_mtime if done.exists() else datetime.datetime.now().timestamp()
 with (root/'live.log').open('rb') as f:
-    f.seek(0,2);f.seek(max(0,f.tell()-65536));lines=f.read().decode(errors='replace').splitlines()
-def last(test):
-    return next((s for s in reversed(lines) if test(s)),'—')
+    f.seek(0,2);f.seek(max(0,f.tell()-131072));lines=f.read().decode(errors='replace').splitlines()
+def last(test):return next((s for s in reversed(lines) if test(s)),'—')
 def hh(s):
     s=max(0,int(s));return f'{s//3600} h {s//60%60:02} min'
-q=Path('results/qualification')
-scored=[n for n in plan['final'] if (q/(n+'.json')).exists()]
-print('CHRONOS |', 'Mission close' if finished else 'Expérimentation et qualification locale')
-print('Écoulé',hh((root/'done').stat().st_mtime-(deadline-10800) if finished else now-deadline+10800),'| Budget restant',hh(deadline-now))
-print('Jamendo au protocole initial ·',len(scored),'/',len(plan['final']),'titres dépouillés')
-print('Dernier traitement ·',last(lambda s:' · ' in s and ' -Bu ' in s))
-print('Avancement ·',last(lambda s:s.startswith(('ASR ','Demucs ','teacher ','TDT ')) or '±300 ms' in s))
+q=Path('results/qualification');scored=[n for n in plan['final'] if (q/(n+'.json')).exists()]
+print('CHRONOS |', 'Mission close' if done.exists() else 'Qualification et essais comparatifs')
+print('Écoulé',hh(now-start),'| Budget restant à cet instant',hh(deadline-now))
+print('Jamendo ·',len(scored),'/',len(plan['final']),'au protocole initial')
+for file,key,folder,pattern,label in [('second-cohort.json','new_validation','results/verifier','{}.json','présence conditionnelle'),
+    ('joint-design.json','new_validation','results','joint-{}.json','contrôle sur six artistes')]:
+    if Path(file).exists():
+        cohort=read(file)[key];print(label,'·',sum((Path(folder)/pattern.format(n)).exists() for n in cohort),'/',len(cohort))
+command=last(lambda s:' · ' in s and ' -Bu ' in s)
+print('Dernier traitement ·',command)
+backends={'asr':'whisper.cpp Vulkan','teacher':'HeartTranscriptor Vulkan','free_path':'Huang torch CPU','separate':'HTDemucs torch CPU',
+          'decoder_parity':'Transformers FP32 CPU ou whisper.cpp Vulkan suivant le mode','occlusion':'HeartTranscriptor Vulkan',
+          'parakeet':'Parakeet ONNX CPU','unmix':'UMX-HQ ONNX CPU','multilingual':'Huang torch CPU','phonetic':'Wav2Vec2 ONNX CPU'}
+m=re.search(r'-Bu (?:.*/)?([\w-]+)\.py',command)
+if m:print('Modèle et backend de cette étape ·',backends.get(m.group(1),'calcul ou analyse CPU'))
+print('Avancement ·',last(lambda s:s.startswith(('ASR ','Demucs ','teacher ','TDT ','Occlusion ','Transformers ')) or '±300 ms' in s))
 print('Capteurs ·',last(lambda s:'CPU/GPU [' in s))
 print('Protection ·',last(lambda s:s.startswith('Mesure') and '] 2 ' in s))
 summary=[]
 for n in scored:
-    r=next(r for r in json.loads((q/(n+'.json')).read_text()) if r['control']=='clean' and r['method']=='supported')
+    r=next(r for r in read(q/(n+'.json')) if r['control']=='clean' and r['method']=='supported')
     summary.append((r['at300']/r['total'],n,r['at300'],r['total']))
 if summary:
     for item,label in [(max(summary),'Maximum'),(min(summary),'Minimum')]:
         v,n,k,t=item;print(label,'sur titres dépouillés ·',n,k,'/',t,f'({v:.1%} à ±300 ms, mots soutenus)')
+for f,label in [('results/occlusion-selection.json','Masquage local'),('joint-protocol.json','Classifieur de présence')]:
+    if Path(f).exists():
+        r=read(f);print(label,'·',('retenu' if r['promoted'] else 'écarté'), '· gain sur le moins bon titre de réglage',f"{100*r['gain']:+.2f} points" if r['gain'] is not None else 'aucun seuil admissible')
 print('Journal ·',str((root/'live.log').resolve()))

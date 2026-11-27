@@ -6,5 +6,13 @@ if [[ -f private/deadline ]]; then export CHRONOS_DEADLINE=$(<private/deadline);
 remaining=$((${CHRONOS_DEADLINE:-$(($(date +%s)+10800))}-$(date +%s)))
 (( remaining>0 )) || exit 2
 flock -w "$remaining" 9 || exit 2
+if [[ -f private/resource-hold.json ]]; then
+  until_time=$(jq -er '.until|floor' private/resource-hold.json)
+  delay=$((until_time-$(date +%s)))
+  if (( delay>0 )); then
+    (( until_time<CHRONOS_DEADLINE )) || exit 2
+    sleep "$delay"
+  fi
+fi
 printf '%s · %s\n' "$(date -Is)" "$*" >>private/live.log
 exec systemd-run --quiet --user --scope -p MemoryMax=8G -p MemorySwapMax=0 -p CPUQuota=200% nice -n 15 /usr/bin/python3 -B guard.py "$@" >>private/live.log 2>&1

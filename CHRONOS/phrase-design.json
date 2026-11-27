@@ -1,0 +1,9 @@
+{
+ "fit":["embers","countryfr"],"tune":["hila","jazzfr"],
+ "new_validation":{"indie2":["en","Lower_Loveday_-_Is_It_Right_"],"stripped":["en","Cortez_-_Feel__Stripped_"],"rock2fr":["fr","Culture_&_Co._-_cool.cavemen"],"pop3fr":["fr","Pluie_d'entre_deux_saisons_-_Midnight_Prefou"]},
+ "emissions":"Full UMX-HQ singing-phone log posteriors. For each untimed line search free-start CTC, each frame relative to the most likely class, internal blank or separator, duration penalty .02 nat/frame. Up to 48 nonredundant intervals per line cover repeated occurrences. No fixed approximate timestamps.",
+ "path":"Ordered maximum-sum nonoverlapping line intervals; each line may be omitted. Weight = (best relative acoustic score per target label minus threshold) times sqrt(number of target labels). Negative weights abstain. Within a retained interval realign words by CTC and correct by one hop.",
+ "thresholds":[-20,-10,-7,-5,-4,-3,-2,-1,0],
+ "selection":"On each fit and tuning song at most ten percent of wholly inserted lines from insert,repeat,tail,extra_section controls may be accepted. Maximize worst tuning fraction of true line starts within 500 ms over all reference lines, then total word at300 on the four songs, then minimize total wholly inserted lines accepted. If the best has no useful correctly localized lines it is not a presence verifier. Also score a permissive -20 conditional timing diagnostic. Evaluate once on four previously unused artists, and compare the same UMX full-song forced path.",
+ "scope":"Singing EN/FR; isolated line retrieval and section-level abstention. A selected phrase does not establish presence of each constituent word."
+}

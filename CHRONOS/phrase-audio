@@ -1,0 +1,15 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+./build-phrases
+export PYTHONPATH="$(realpath ../bin)" OPENBLAS_NUM_THREADS=1
+for id do
+ dir=$(jq -ers --arg id "$id" 'map(.[$id])|map(select(.!=null))|first.folder' results/{corpus,second-corpus,phrase-corpus}.json)
+ lang=$(jq -rs --arg id "$id" 'map(.[$id])|map(select(.!=null))|first.language // "en"' results/{corpus,second-corpus,phrase-corpus}.json)
+ ph=en-us; [[ "$lang" == fr ]] && ph=fr-fr
+ if [[ ! -f private/multilingual/$id-umx/tail.json ]];then
+   ./retry-resource ./guarded ../../kara-Samsung/.runtime/omega-ii/ctc/venv/bin/python -Bu unmix.py "$id" "$dir/audio.mp3"
+   ./retry-resource ./run multilingual.py "$id-umx" "private/umx/$id/vocals.wav" "private/inputs/$id/lyrics.txt" "$ph"
+ fi
+ ./retry-resource ./run phrases.py "$id" "$ph"
+done
