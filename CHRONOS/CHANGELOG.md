@@ -7,3 +7,7 @@ Le banc compte tous les mots annotés, y compris les abstentions. Il mesure sép
 ## Moteur candidat et qualification aveugle
 
 CHRONOS compare trois modèles d’alignement, les voix isolées par UMX-HQ ou Demucs et les observations libres de Turbo ou HeartTranscriptor. Le protocole fixe le choix des propositions et les règles d’abstention avant le dépouillement des onze titres finaux. Le banc conserve séparément la vérité terrain, les entrées non minutées, les émissions et les décisions.
+
+## Comparaisons acoustiques et éditions
+
+Les prototypes comparent les séparations de voix, les variantes temporelles du CTC, le transfert entre éditions et la reconstruction partielle des phrases. La conversion en flux et la quantification de HeartTranscriptor conservent une empreinte du modèle de départ. Les mesures de développement accompagnent le code.

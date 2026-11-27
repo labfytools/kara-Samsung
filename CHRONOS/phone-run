@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+export PYTHONPATH="$(realpath ../bin)" OPENBLAS_NUM_THREADS=1
+for id do
+ ./guarded ../../kara-Samsung/.runtime/omega-ii/ctc/venv/bin/python -Bu phonetic.py "$id" "private/umx/$id/vocals.wav"
+done

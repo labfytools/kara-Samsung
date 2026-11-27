@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+src="$HOME/.local/share/kara/models/HeartTranscriptor-oss-pinned"
+wroot="$HOME/.local/share/hyprwhspr/pywhispercpp-src"
+mkdir -p private/heart
+echo "9e09145b687c26330da96ad2d7ca1fe542d46247700a43a3156b924a6b6e6a07  $src/model.safetensors" | sha256sum -c -
+sed -e 's/WHISPER_AHEADS_LARGE_V3_TURBO/WHISPER_AHEADS_MEDIUM/' -e '/^        params.audio_ctx = 0;/a\        params.no_timestamps = true;\n        params.max_tokens = 256;\n        params.no_speech_thold = .40f;' -e 's/params.beam_search.beam_size = 3/params.beam_search.beam_size = 2/' ../native/src/_kara_dtw.c >private/heart/adapter.c
+cc -std=c17 -O2 -Wall -Wextra -Werror -I "$wroot/whisper.cpp/include" -I "$wroot/whisper.cpp/ggml/include" private/heart/adapter.c -L "$wroot" -Wl,-rpath,"$wroot" -lwhisper -o private/heart/decoder
+if [[ ! -f private/heart/medium.bin ]]; then ./run convert-heart.py "$src" "$PWD/private/heart/medium.bin"; fi
+echo '3424e18e8e18b2bd97d5db59d63009b7c84673bad03fa749654c673873188846  private/heart/medium.bin' | sha256sum -c -
+if [[ ! -f private/heart/q5.bin ]]; then ./run quantize-heart.py; fi

@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+for id do
+  dir=$(jq -r --arg id "$id" '.[$id].folder' results/corpus.json)
+  ./run trials.py "$id" "$dir/audio.mp3" "private/inputs/$id/lyrics.txt"
+done

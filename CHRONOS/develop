@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+for id in embers hila crowd seculaire; do
+ dir=$(jq -r --arg id "$id" '.[$id].folder' results/corpus.json)
+ lang=en-us
+ [[ $id == seculaire ]] && lang=fr-fr
+ ./run multilingual.py "$id" "$dir/audio.mp3" "private/inputs/$id/lyrics.txt" "$lang"
+done
+./run multilingual.py embers-vocal private/huang/Avercage_-_Embers.mp3 private/inputs/embers/lyrics.txt en-us
