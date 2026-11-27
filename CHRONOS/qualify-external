@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export PYTHONPATH="$(realpath ../bin)" OPENBLAS_NUM_THREADS=1
+for id in musdb1 musdb2; do
+  ./retry-resource ./guarded ../../kara-Samsung/.runtime/omega-ii/ctc/venv/bin/python -Bu unmix.py "$id" "private/external/$id/audio.wav"
+  ./retry-resource ./run multilingual.py "$id-umx" "private/umx/$id/vocals.wav" "private/inputs/$id/lyrics.txt" en-us
+  ./retry-resource ./run asr.py "$id" "private/umx/$id/vocals.wav" en turbo
+  ./retry-resource ./run separate.py "$id" "private/external/$id/audio.wav"
+  ./retry-resource ./run multilingual.py "$id-demucs" "private/stems/$id/vocals.wav" "private/inputs/$id/lyrics.txt" en-us
+  python evaluate.py "$id"
+done

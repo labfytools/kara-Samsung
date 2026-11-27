@@ -29,9 +29,11 @@ def line_shape(original,words,index):
     return groups
 
 def record(name):
-    cfg=json.loads(Path('results/corpus.json').read_text())[name]
-    source=Path(cfg['folder'])/'audio.mp3'
-    if sha(source)!=cfg['hashes']['audio.mp3']:raise ValueError('recording changed')
+    external=name.startswith('musdb')
+    cfg=json.loads(Path('results/external.json' if external else 'results/corpus.json').read_text())[name]
+    filename=cfg.get('audio_file','audio.mp3')
+    source=Path(cfg['folder'])/filename
+    if sha(source)!=cfg['hashes'][filename]:raise ValueError('recording changed')
     cue=Path('private/asr')/(name+'-turbo.json')
     h=json.loads(cue.read_text())
     if not h['complete'] or h['source']!=sha(Path('private/umx')/name/'vocals.wav'):raise ValueError('ASR evidence missing or stale')
@@ -60,9 +62,18 @@ def record(name):
         if 'demucs' in views:opts['demucs_raw']=views['demucs']
         # Store the frozen decision for audit before opening scoring truth.
         private=Path('private/decisions')/name;private.mkdir(parents=True,exist_ok=True)
-        atomic(private/f.name,dict(rows=pred,index=index,words=w,source_sha=cfg['hashes']['audio.mp3'],policy=sha('protocol.json')))
+        atomic(private/f.name,dict(rows=pred,index=index,words=w,source_sha=cfg['hashes'][filename],policy=sha('protocol.json')))
         details[case]=(opts,index)
-    truth,line_starts=gold(name)
+    if external:
+        reference_file=Path(cfg['folder'])/'annotation.csv'
+        if sha(reference_file)!=cfg['hashes']['annotation.csv']:raise ValueError('reference identity')
+        with reference_file.open(encoding='gb18030') as stream:
+            truth=[(float(row[0]),math.nan) for row in csv.reader(stream)]
+        line_starts=[]
+    else:
+        for filename in ('manual.csv','lines.csv'):
+            if sha(Path(cfg['folder'])/filename)!=cfg['hashes'][filename]:raise ValueError('reference identity')
+        truth,line_starts=gold(name)
     for case,(opts,index) in details.items():
         mapped=[i for i in index if i is not None]
         neighbors=set()

@@ -11,3 +11,7 @@ CHRONOS compare trois modèles d’alignement, les voix isolées par UMX-HQ ou D
 ## Comparaisons acoustiques et éditions
 
 Les prototypes comparent les séparations de voix, les variantes temporelles du CTC, le transfert entre éditions et la reconstruction partielle des phrases. La conversion en flux et la quantification de HeartTranscriptor conservent une empreinte du modèle de départ. Les mesures de développement accompagnent le code.
+
+## Qualification complémentaire
+
+Le banc distingue les fins de mots, les débuts syllabiques approximés par la partition et les débuts de mots MUSDB18. Le protocole de fin conserve les débuts de mots et teste le déclin de la voix sur dix titres réservés. Le second groupe de six artistes réserve quatre titres supplémentaires à une nouvelle vérification lexicale.

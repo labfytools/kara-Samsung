@@ -46,7 +46,7 @@ def evaluate(name):
             output.append(dict(case=name,split=case['split'],control=source.stem,method=mode,**metrics(rows,d['index'],truth,starts),
                 decode_pair_s=round(d['seconds'],3),cumulative_s=round(d['total'],3),process_rss_kib=d['maxrss_kib']))
     with (Path('results')/(name+'.csv.tmp')).open('w') as f:
-        w=csv.DictWriter(f,fieldnames=list(output[0]));w.writeheader();w.writerows(output)
+        w=csv.DictWriter(f,fieldnames=list(output[0]),lineterminator='\n');w.writeheader();w.writerows(output)
     (Path('results')/(name+'.csv.tmp')).replace(Path('results')/(name+'.csv'))
     print(name,[(x['method'],x['at300'],x['total'],x['median'],x['line500']) for x in output if x['control']=='clean'])
 if __name__=='__main__':

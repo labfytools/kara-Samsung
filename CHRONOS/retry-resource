@@ -1,0 +1,10 @@
+#!/bin/bash
+# A guard refusal releases its scope. Resume only within this experiment's budget.
+set -u
+for n in {1..8}; do
+  "$@" && exit 0
+  rc=$?
+  [[ $rc == 2 && $n != 8 ]] || exit "$rc"
+  if [[ -f private/deadline ]] && (( $(date +%s) + 25 >= $(<private/deadline) )); then exit 2; fi
+  sleep 25
+done

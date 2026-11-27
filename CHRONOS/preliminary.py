@@ -6,12 +6,22 @@ from score import metrics
 from lexical import observed,support
 
 def gold(name):
-    case=json.load(open('results/corpus.json'))[name]
+    manifest=json.load(open('results/corpus.json'))
+    if name not in manifest:manifest=json.load(open('results/second-corpus.json'))
+    case=manifest[name]
     path=Path(case['folder'])
     with (path/'manual.csv').open() as f:
         truth=[(float(r['word_start']),float(r['word_end'])) for r in csv.DictReader(f)]
     lines=(Path('private/inputs')/name/'lyrics.txt').read_text().splitlines()
-    return truth,list(np.cumsum([0]+[len(l.split()) for l in lines[:-1]]))
+    starts=list(np.cumsum([0]+[len(l.split()) for l in lines[:-1]]))
+    with (path/'lines.csv').open() as f:
+        annotation=list(csv.DictReader(f))
+    if len(starts)!=len(annotation):raise ValueError('line identities')
+    for i,row in zip(starts,annotation):
+        a,b=truth[i][0],float(row['start_time'])
+        if not (np.isclose(a,b,atol=.00001,rtol=0) or (np.isnan(a) and np.isnan(b))):
+            raise ValueError('word and line tiers disagree')
+    return truth,starts
 def sweep():
     rows=[]
     for name in ['embers','hila']:
@@ -31,5 +41,5 @@ def sweep():
         group=[r for r in rows if (r['im'],r['margin'])==dims]
         print(dims,[(r['case'],r['at300']) for r in group if r['control']=='clean'],sum(r['false_accepted'] for r in group if r['control'] not in ('homophone','local_near')),sum(r['false_accepted'] for r in group if r['control']=='homophone'))
     with open('results/tuning.csv','w') as f:
-        w=csv.DictWriter(f,fieldnames=rows[0]);w.writeheader();w.writerows(rows)
+        w=csv.DictWriter(f,fieldnames=rows[0],lineterminator='\n');w.writeheader();w.writerows(rows)
 if __name__=='__main__':sweep()
