@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export PYTHONPATH="$(realpath ../bin)" OPENBLAS_NUM_THREADS=1
+for id in "$@"; do
+ dir=$(jq -er --arg id "$id" '.[$id].folder' results/second-corpus.json)
+ lang=$(jq -er --arg id "$id" '.[$id].language' results/second-corpus.json)
+ ph=en-us; [[ "$lang" == fr ]] && ph=fr-fr
+ ./retry-resource ./guarded ../../kara-Samsung/.runtime/omega-ii/ctc/venv/bin/python -Bu unmix.py "$id" "$dir/audio.mp3"
+ ./retry-resource ./run multilingual.py "$id-umx" "private/umx/$id/vocals.wav" "private/inputs/$id/lyrics.txt" "$ph"
+ ./retry-resource ./run teacher.py "$id" heart "$lang" full
+done

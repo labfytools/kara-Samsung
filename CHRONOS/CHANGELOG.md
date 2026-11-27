@@ -15,3 +15,7 @@ Les prototypes comparent les séparations de voix, les variantes temporelles du 
 ## Qualification complémentaire
 
 Le banc distingue les fins de mots, les débuts syllabiques approximés par la partition et les débuts de mots MUSDB18. Le protocole de fin conserve les débuts de mots et teste le déclin de la voix sur dix titres réservés. Le second groupe de six artistes réserve quatre titres supplémentaires à une nouvelle vérification lexicale.
+
+## Vérification lexicale et éditions discontinues
+
+Un prototype C17 calcule, sur Vulkan, la probabilité des mots dans leur contexte avec voix puis silence. Le plan de sélection réserve les contrôles et les artistes de validation. Des tests audio vérifient aussi la détection de coupes, répétitions, réordonnancements et extraits étrangers par horloges locales.

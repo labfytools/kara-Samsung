@@ -1,0 +1,10 @@
+{
+  "fit": ["embers","countryfr"], "tune": ["hila","jazzfr"], "new_final": ["blues","metal","metalfr","indiefr"],
+  "input": "10-second absolute tiles on UMX-HQ audio, 650 ms context, teacher-forced BPE scores from Q5_0 HeartTranscriptor compared with equal-duration silence, no transcription prompt beyond preceding words within the tile",
+  "score": "mean log probability per BPE token for each supplied word, difference between observed and silent audio",
+  "threshold_grid": {"logp":[-12,-10,-8,-6,-4,-2],"information":[-2,-1,0,1,2,3]},
+  "selection": "retain settings with empirical false presence <=5% on every development and tuning recording; maximize minimum clean at300 proportion over the two tuning recordings, then over all four, then total clean at300, then minimize total false accepts. If no eligible setting, do not select a verifier.",
+  "clock":"UMX-HQ Huang forced with one model hop lead, independent of teacher score",
+  "release":"experimental only",
+  "warning":"No word-attributable counterfactual is claimed: the null replaces the entire local audio tile. Homophones are textual controls."
+}

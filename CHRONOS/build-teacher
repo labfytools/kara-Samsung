@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+wroot="$HOME/.local/share/hyprwhspr/pywhispercpp-src"
+cc -std=c17 -O2 -fPIC -Wall -Wextra -Werror -I "$wroot/whisper.cpp/include" -I "$wroot/whisper.cpp/ggml/include" -fsyntax-only teacher.c
+cc -std=c17 -O2 -fPIC -Wall -Wextra -Werror -I "$wroot/whisper.cpp/include" -I "$wroot/whisper.cpp/ggml/include" -shared teacher.c -L "$wroot" -Wl,-rpath,"$wroot" -lwhisper -lm -o private/teacher.so
