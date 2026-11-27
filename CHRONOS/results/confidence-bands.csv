@@ -1,0 +1,13 @@
+cohort,evidence,policy_sha256,songs_with_label,real_words,at300,at500,negative_words
+développement et réglage,aucun,a24230402b84908f3ee7fb4e1ddfdde77e2098f63487bc4bc8f220f49c90cbf8,2,179,133,140,85
+développement et réglage,phonétique,a24230402b84908f3ee7fb4e1ddfdde77e2098f63487bc4bc8f220f49c90cbf8,2,84,78,78,7
+développement et réglage,transcription et phonétique,a24230402b84908f3ee7fb4e1ddfdde77e2098f63487bc4bc8f220f49c90cbf8,2,153,153,153,0
+développement et réglage,transcription,a24230402b84908f3ee7fb4e1ddfdde77e2098f63487bc4bc8f220f49c90cbf8,2,95,93,95,2
+A-final,transcription et phonétique,a24230402b84908f3ee7fb4e1ddfdde77e2098f63487bc4bc8f220f49c90cbf8,11,1119,1117,1119,10
+A-final,transcription,a24230402b84908f3ee7fb4e1ddfdde77e2098f63487bc4bc8f220f49c90cbf8,11,988,973,984,5
+A-final,aucun,a24230402b84908f3ee7fb4e1ddfdde77e2098f63487bc4bc8f220f49c90cbf8,11,1053,935,949,643
+A-final,phonétique,a24230402b84908f3ee7fb4e1ddfdde77e2098f63487bc4bc8f220f49c90cbf8,11,489,458,468,74
+B-transfert,phonétique,a24230402b84908f3ee7fb4e1ddfdde77e2098f63487bc4bc8f220f49c90cbf8,4,143,142,142,29
+B-transfert,aucun,a24230402b84908f3ee7fb4e1ddfdde77e2098f63487bc4bc8f220f49c90cbf8,4,214,201,206,210
+B-transfert,transcription,a24230402b84908f3ee7fb4e1ddfdde77e2098f63487bc4bc8f220f49c90cbf8,4,192,190,192,2
+B-transfert,transcription et phonétique,a24230402b84908f3ee7fb4e1ddfdde77e2098f63487bc4bc8f220f49c90cbf8,4,164,164,164,0

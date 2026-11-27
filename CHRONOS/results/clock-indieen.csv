@@ -1,0 +1,3 @@
+case,method,total,aligned,unlocated,coverage,at100,at300,at500,at1000,median,p95,end_median,end_p95,lines,line500,fake,false_accepted,disorder,input_words,input_accepted,input_refused,missing_from_text,refused_present,start_signed_median,end_signed_median,ends_scored,lines_scored,line_median,line_p95,end_at100,end_at300,end_at500,end_at1000,line_at100,line_at300,line_at500,line_at1000,speech_words
+indieen,singing,114,114,0,1.0,82,87,88,89,42.6,16216.0,227.6,14646.0,20,16,0,0,0,114,114,0,0,0,4.3,-159.0,114,20,59.7,7276.8,26,61,66,82,15,15,16,16,
+indieen,speech,114,114,0,1.0,48,55,56,56,1699.7,64224.6,1826.5,63179.7,20,8,0,0,2,114,114,0,0,0,94.1,46.1,114,20,6644.4,62633.8,21,43,48,56,8,8,8,8,

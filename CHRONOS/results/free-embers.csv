@@ -1,0 +1,3 @@
+case,stage,reference_words,emitted,at100,at300,at500,at1000,lexical_lcs,reference_without_lexical_match,coverage_lexical,reference_missed_within_1s,unique_end_count,unique_end_median_ms,unique_end_p95_ms,unique_signed_start_median_ms,unique_signed_end_median_ms,unique_end_at100,unique_end_at300,unique_end_at500,unique_end_at1000,unmatched_at_any_time,unmatched_within_1s,unique_lexical_pairs,unique_median_ms,unique_p95_ms,fragments,reference_lines,exact_lines_at500,disorder
+embers,proposals,189,7,1,1,1,1,1,188,0.00529,188,1,533.9,533.9,39.1,533.9,0,0,0,1,6,6,1,39.1,39.1,,42,,0
+embers,draft,189,0,0,0,0,0,0,189,0.0,189,0,,,,,0,0,0,0,0,0,0,,,0,42,0,0

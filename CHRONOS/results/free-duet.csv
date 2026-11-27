@@ -1,0 +1,3 @@
+case,stage,reference_words,emitted,at100,at300,at500,at1000,lexical_lcs,reference_without_lexical_match,coverage_lexical,reference_missed_within_1s,unique_end_count,unique_end_median_ms,unique_end_p95_ms,unique_signed_start_median_ms,unique_signed_end_median_ms,unique_end_at100,unique_end_at300,unique_end_at500,unique_end_at1000,unmatched_at_any_time,unmatched_within_1s,unique_lexical_pairs,unique_median_ms,unique_p95_ms,fragments,reference_lines,exact_lines_at500,disorder
+duet,proposals,498,160,105,117,125,130,133,365,0.26707,368,121,207.7,987.5,-1.9,-24.7,36,71,87,115,27,30,121,33.9,632.8,,72,,0
+duet,draft,498,71,55,57,58,59,60,438,0.12048,439,45,119.0,837.3,-2.6,-45.0,20,37,40,44,11,12,45,29.6,166.3,32,72,0,0

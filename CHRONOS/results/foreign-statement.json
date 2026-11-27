@@ -1,0 +1,1 @@
+{"case": "statement", "wrong_lyrics_from": "hila", "candidate_sha": "9c64200d7c101164cdb6832a1b45fab239088bc2da9311cbae382e797b76b880", "total": 322, "accepted": 29, "lexically_absent": 163, "absent_accepted": 8, "lines": 58, "complete_exportable_lines": 1, "policy": "a24230402b84908f3ee7fb4e1ddfdde77e2098f63487bc4bc8f220f49c90cbf8"}

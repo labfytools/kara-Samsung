@@ -1,0 +1,4 @@
+case,method,total,aligned,unlocated,coverage,at100,at300,at500,at1000,median,p95,end_median,end_p95,lines,line500,fake,false_accepted,disorder,input_words,input_accepted,input_refused,missing_from_text,refused_present,start_signed_median,end_signed_median,ends_scored,lines_scored,line_median,line_p95,end_at100,end_at300,end_at500,end_at1000,line_at100,line_at300,line_at500,line_at1000
+duet,umx,498,498,0,1.0,417,441,447,451,31.2,2391.9,98.2,2256.7,72,64,0,0,0,498,498,0,0,0,-2.8,-78.6,498,72,28.3,2443.6,254,406,428,442,61,64,64,65
+duet,demucs,498,498,0,1.0,425,449,453,456,30.2,2119.5,99.6,1984.2,72,67,0,0,0,498,498,0,0,0,-5.0,-81.7,498,72,31.2,1737.2,250,409,433,445,61,64,67,67
+duet,ft,498,498,0,1.0,419,439,444,446,31.2,6576.1,100.0,6474.0,72,66,0,0,0,498,498,0,0,0,-3.8,-80.0,498,72,31.2,2443.6,249,404,426,433,60,63,66,66
