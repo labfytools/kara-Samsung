@@ -43,3 +43,7 @@ Le décodeur F16 et son quantifié Q5 sont comparés au calcul FP32 de Transform
 ## Identité de l’enregistrement et validation en conditions d’utilisation
 
 Le candidat vérifie l’identité PCM décodée et conserve le texte source exact. Les décisions numériques passent dans le scope protégé. Un protocole lance les deux parcours du CLI sur deux nouveaux enregistrements, scelle les quatre brouillons, puis acquiert les temps manuels. Un essai distinct appelle directement le lecteur de fichier utilisé par Kara avec Strawberry.
+
+## Comparaison de deux sources d’un même enregistrement
+
+Le comparateur de sources ne compte que les formes propres à chaque proposition, corroborées par la transcription libre et le test acoustique sur au moins deux lignes. Le résultat est une préférence pour examen ou une abstention. Les répétitions partagées, le texte original et les formulations concurrentes restent conservés.

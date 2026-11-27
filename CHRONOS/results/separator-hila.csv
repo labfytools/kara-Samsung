@@ -1,0 +1,4 @@
+case,method,total,aligned,unlocated,coverage,at100,at300,at500,at1000,median,p95,end_median,end_p95,lines,line500,fake,false_accepted,disorder,input_words,input_accepted,input_refused,missing_from_text,refused_present,start_signed_median,end_signed_median,ends_scored,lines_scored,line_median,line_p95,end_at100,end_at300,end_at500,end_at1000,line_at100,line_at300,line_at500,line_at1000
+hila,umx,322,322,0,1.0,256,289,295,298,41.8,1733.9,180.3,2068.4,58,49,0,0,0,322,322,0,0,0,4.0,-169.8,322,58,42.5,1601.7,80,224,259,286,42,48,49,51
+hila,demucs,322,322,0,1.0,271,302,304,311,36.9,696.8,180.4,1623.5,58,55,0,0,0,322,322,0,0,0,2.6,-180.4,322,58,36.9,288.1,88,229,265,298,47,55,55,56
+hila,ft,322,322,0,1.0,275,304,305,311,36.9,638.6,179.6,1623.5,58,55,0,0,0,322,322,0,0,0,3.4,-179.6,322,58,36.0,503.9,86,231,267,298,47,54,55,56

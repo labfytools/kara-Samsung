@@ -1,0 +1,17 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export OPENBLAS_NUM_THREADS=1 PYTHONPATH="$(realpath ../bin)"
+for id in $(jq -r '.foreign_sources|keys_unsorted[]' source-rank-design.json);do
+  while [[ ! -s private/decisions/$id/extra_section.json ]];do
+    (( $(date +%s)<$(<private/deadline) )) && [[ ! -f private/done ]] || exit 2
+    sleep 20
+  done
+  other=$(jq -r --arg n "$id" '.foreign_sources[$n]' source-rank-design.json)
+  ph=en-us
+  [[ $(jq -r --arg n "$id" '.[$n].Language' results/catalogue.json) != French ]] || ph=fr-fr
+  if [[ ! -s private/foreign/$id-$other.json ]];then
+    ./retry-resource ./run other_source.py "$id" "$other" "$ph"
+  fi
+done
+./retry-resource ./guarded /usr/bin/python -Bu rank_study.py

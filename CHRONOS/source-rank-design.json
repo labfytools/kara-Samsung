@@ -1,0 +1,7 @@
+{
+  "question": "Pour un seul enregistrement, peut-on retenir pour examen l'une de deux sources de paroles sans pénaliser celle dont un mot est omis par un modèle ?",
+  "evidence": "Ne compter que des unités lexicales normalisées absentes de l'autre texte, soutenues à la fois par le chemin phonétique et par la transcription libre de la politique A dans le voisinage prévu. Compter chaque forme une fois. Au moins trois formes distinctes réparties sur deux lignes et au moins quatre fois le compte opposé. Une répétition seule ou deux textes identiques ne permettent pas de trancher. Ne supprimer ni ne réécrire aucune ligne.",
+  "diagnostic": "Sur les onze titres A, comparer rétrospectivement le texte original à chacune des onze variantes, puis les comparer à une autre chanson de même langue sous le même enregistrement. Les contrôles modifiés du groupe A ont déjà été partiellement examinés. Les paramètres de cette comparaison ne seront pas ajustés après mesure.",
+  "foreign_sources": {"peyote":"crowd","fire":"hila","popen":"embers","confession":"countryfr","popfr":"seculaire","falling":"hila","wrong":"crowd","rnb":"embers","reggaefr":"jazzfr","rockfr":"seculaire","statement":"hila"},
+  "scope": "Proposition de provenance en lecture seule. Une sélection n'atteste pas tous les mots du texte recommandé. Un texte plus court réellement chanté et un texte plus long dépourvu de soutien sur le passage supplémentaire restent indécidables sans preuve positive distinctive."
+}
