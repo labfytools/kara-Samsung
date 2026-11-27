@@ -19,3 +19,7 @@ Le banc distingue les fins de mots, les débuts syllabiques approximés par la p
 ## Vérification lexicale et éditions discontinues
 
 Un prototype C17 calcule, sur Vulkan, la probabilité des mots dans leur contexte avec voix puis silence. Le plan de sélection réserve les contrôles et les artistes de validation. Des tests audio vérifient aussi la détection de coupes, répétitions, réordonnancements et extraits étrangers par horloges locales.
+
+## Reprise et sorties exploitables
+
+Le candidat conserve un résultat immuable par identité de contenu et d’implémentation, reprend les étapes après un report matériel et garde les textes d’origine. Le lecteur valide le LRC avec métadonnées. Le dépouillement mesure aussi les lignes complètes effectivement exportables, les omissions de texte et les refus de mots présents. Le tableau de suivi est lisible avec Kitty.

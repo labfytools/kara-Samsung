@@ -10,6 +10,10 @@ def fetch():
     with zipfile.ZipFile(remote(data['links']['self'],data['size'])) as z:
         for name in ['en001a','en002a','en003a']:
             d=Path('private/csd')/name;d.mkdir(parents=True,exist_ok=True)
+            if (d/'origin.json').exists():
+                old=json.loads((d/'origin.json').read_text())
+                if all(sha(d/f)==v for f,v in old['hashes'].items()) and len(old['hashes'])==4:continue
+                raise ValueError('existing CSD evidence differs')
             for kind in ['wav','csv','txt','lyric']:
                 files=[i for i in z.infolist() if i.filename.startswith('CSD/english/'+kind+'/') and Path(i.filename).stem==name]
                 for info in files:

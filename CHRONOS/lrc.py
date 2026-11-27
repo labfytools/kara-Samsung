@@ -9,9 +9,13 @@ def stamp(t):
 
 def validate(text,enhanced):
     if len(text.encode())>MAX_LRC_BYTES:raise ValueError('Kara LRC byte limit')
-    previous=-1.
+    previous=-1.;headers=set()
     for row in text.splitlines():
-        if row=='[offset:0]':continue
+        header=re.fullmatch(r'\[(ar|ti|al|offset):([^\[\]<>\r\n]+)\]',row)
+        if header:
+            key,value=header.groups()
+            if previous>=0 or key in headers or (key=='offset' and value!='0'):raise ValueError('metadata')
+            headers.add(key);continue
         start=STAMP.match(row)
         if not start:raise ValueError('line timestamp')
         def seconds(value):
@@ -36,7 +40,13 @@ def validate(text,enhanced):
 
 def export(out,lines,observations,provenance):
     if sum(len(line.split()) for line in lines)!=len(observations):raise ValueError('text mismatch')
-    last=-1.;pos=0;standard=['[offset:0]'];enhanced=standard.copy();entries=[]
+    last=-1.;pos=0;standard=[]
+    for tag,key in [('ar','artist'),('ti','title'),('al','album')]:
+        value=provenance.get('tags',{}).get(key)
+        if value and len(value)<=250 and not any(c in value for c in '[]<>\r\n'):
+            standard.append(f'[{tag}:{value}]')
+    standard.append('[offset:0]')
+    enhanced=standard.copy();headers=len(standard);entries=[]
     for line in lines:
         words=line.split();part=observations[pos:pos+len(words)];pos+=len(words)
         if not words or any(c in line for c in '[]<>\r\n'):raise ValueError('unsupported lyric markup')
@@ -54,7 +64,7 @@ def export(out,lines,observations,provenance):
     plain='\n'.join(standard)+'\n';rich='\n'.join(enhanced)+'\n'
     if validate(plain,False)!=validate(rich,True):raise ValueError('Kara round trip')
     out.mkdir(mode=0o700,parents=False,exist_ok=False)
-    if len(standard)>1:
+    if len(standard)>headers:
         (out/'lines.draft.lrc').write_text(plain)
         (out/'words.draft.lrc').write_text(rich)
     # A manifest is published last. Null preserves the original token and
@@ -62,4 +72,8 @@ def export(out,lines,observations,provenance):
     from common import atomic
     atomic(out/'draft.json',dict(status='experimental',provenance=provenance,lines=entries))
 if __name__=='__main__':
-    validate(Path(sys.argv[1]).read_text(),sys.argv[2]=='enhanced')
+    import argparse
+    ap=argparse.ArgumentParser(description='Valider un brouillon LRC CHRONOS et le relire avec le parseur Kara.')
+    ap.add_argument('file',type=Path);ap.add_argument('format',choices=('standard','enhanced'))
+    opts=ap.parse_args()
+    print(len(validate(opts.file.read_text(encoding='utf-8-sig'),opts.format=='enhanced')),'lignes synchronisées')

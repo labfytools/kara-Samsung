@@ -4,6 +4,7 @@ from pathlib import Path
 from common import atomic
 MIB=1024**2
 HW={p.joinpath('name').read_text().strip():p for p in Path('/sys/class/hwmon').glob('hwmon*')}
+LAST_PLAYBACK_CHECK=-10.
 ACTIVE={'_kara_prepare.py','_kara_stems.py','_kara_voice.py','_kara_voice_session.py','_parole_transcribe.py'}
 def snapshot(scope):
     temp=lambda name:int((HW[name]/'temp1_input').read_text())/1000
@@ -12,11 +13,19 @@ def snapshot(scope):
         psi=float(Path('/proc/pressure/memory').read_text().split()[1].split('=')[1]),
         scope_mib=int((scope/'memory.current').read_text())/MIB)
 def reason(s):
+    global LAST_PLAYBACK_CHECK
     if s['cpu']>=95 or s['gpu']>=92:return 'température'
     if s['available_mib']<1536 or s['psi']>=1:return 'pression mémoire'
     if Path('/sys/class/power_supply/ACAD/online').read_text().strip()!='1':return 'secteur absent'
     if shutil.disk_usage('.').free<20*1024**3:return 'réserve disque'
     if any('open' not in p.read_text() for p in Path('/proc/acpi/button/lid').glob('*/state')):return 'capot'
+    if time.monotonic()-LAST_PLAYBACK_CHECK>=1:
+        LAST_PLAYBACK_CHECK=time.monotonic()
+        try:
+            playback=subprocess.run(['playerctl','--player=strawberry','status'],capture_output=True,timeout=.45)
+        except (OSError,subprocess.TimeoutExpired):
+            return 'statut lecteur indisponible'
+        if playback.stdout.strip()==b'Playing':return 'priorité lecture Strawberry'
     for p in Path('/proc').iterdir():
         if not p.name.isdecimal():continue
         try:

@@ -1,5 +1,5 @@
 """Local singing phoneme CTC model, with deterministic bounded inference."""
-import functools,json,sys,subprocess,time,resource
+import functools,json,sys,subprocess,time,resource,inspect,hashlib
 from pathlib import Path
 import numpy as np
 import torch
@@ -65,7 +65,12 @@ def decode(lp,words,phones):
         if labels:labels.append(phone2int[' '])
         groups.append((len(labels),ph))
         labels.extend(i for _,i in ph)
-    spans=viterbi(lp,labels,71)
+    try:spans=viterbi(lp,labels,71)
+    except ValueError as error:
+        # Invalid length and missing CTC paths cannot establish any word
+        # onset. A trellis resource limit is an operational failure instead.
+        if str(error) in {'Référence CTC hors limites','Aucun chemin CTC complet'}:return [None]*len(words)
+        raise
     peak=lp.max(axis=1)
     out=[]
     for g in groups:
@@ -84,19 +89,38 @@ def run(name,audio,text,language,clean_only=False):
     verify()
     sys.path.insert(0,str(ROOT.resolve()))
     since=time.monotonic()
-    lp=emissions(audio)
     cache=Path('private/huang-cache');cache.mkdir(exist_ok=True)
-    with (cache/(name+'.tmp')).open('wb') as f:np.save(f,lp)
-    (cache/(name+'.tmp')).replace(cache/(name+'.npy'))
-    el=time.monotonic()-since
+    array=cache/(name+'.npy');receipt=cache/(name+'.json')
+    audio_hash=sha(audio);text_hash=sha(text)
+    source_id=hashlib.sha256(inspect.getsource(emissions).encode()).hexdigest()
+    signature=[audio_hash,sha('huang.sha256'),source_id,torch.__version__]
+    saved=json.loads(receipt.read_text()) if receipt.exists() else {}
+    if saved.get('signature')==signature and array.exists() and sha(array)==saved['array_sha']:
+        lp=np.load(array,allow_pickle=False)
+    else:
+        lp=emissions(audio)
+        with (cache/(name+'.tmp')).open('wb') as f:np.save(f,lp,allow_pickle=False)
+        (cache/(name+'.tmp')).replace(array)
+        saved=dict(signature=signature,array_sha=sha(array),inference_s=time.monotonic()-since)
+        atomic(receipt,saved)
+    el=saved['inference_s']
     print(name,'Huang CPU',len(lp),'frames',round(el,2),'s',flush=True)
     phone=phonemizer(language)
     d=Path('private/multilingual')/name;d.mkdir(parents=True,exist_ok=True)
     lines=[l.split() for l in text.read_text().splitlines() if l.strip()]
-    for kind,w,ids in chain(controls(lines),additional(lines,language.startswith('fr'))):
-        if clean_only and kind!="clean":continue
+    # The candidate may receive a single word or line. Corruption fixtures
+    # belong exclusively to the benchmark and must never constrain that API.
+    signature=[saved['array_sha'],text_hash,language,sha(__file__),sha('../bin/_kara_ctc.py'),sha('trials.py'),sha('extras.py')]
+    checkpoint=cache/(name+'.decodes.json')
+    meta=json.loads(checkpoint.read_text()) if checkpoint.exists() else {}
+    if meta.get('signature')!=signature:meta=dict(signature=signature,outputs={})
+    experiments=controls(lines)
+    for kind,w,ids in ([next(experiments)] if clean_only else chain(experiments,additional(lines,language.startswith('fr')))):
+        dest=d/(kind+'.json')
+        if dest.exists() and meta['outputs'].get(kind)==sha(dest):continue
         result=decode(lp,w,phone)
-        atomic(d/(kind+'.json'),dict(words=w,index=ids,rows=result,audio_sha=sha(audio),text_sha=sha(text),
+        atomic(d/(kind+'.json'),dict(words=w,index=ids,rows=result,audio_sha=audio_hash,text_sha=text_hash,
             inference_s=el,elapsed_s=time.monotonic()-since,maxrss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss))
+        meta['outputs'][kind]=sha(dest);atomic(checkpoint,meta)
 if __name__=='__main__':
     run(sys.argv[1],Path(sys.argv[2]),Path(sys.argv[3]),sys.argv[4],len(sys.argv)>5 and sys.argv[5]=="clean")

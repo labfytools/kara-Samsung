@@ -16,5 +16,7 @@ def main():
             inp=Path('private/inputs')/name;inp.mkdir(parents=True,exist_ok=True)
             (inp/'lyrics.txt').write_text('\n'.join(lines))
             manifest[name]=dict(folder=str(d),split=split,stem=stem,language=lang,hashes={f.name:sha(f) for f in d.iterdir()})
-    atomic(Path('results/second-corpus.json'),manifest)
+    out=Path('results/second-corpus.json')
+    if out.exists() and json.loads(out.read_text())!=manifest:raise ValueError('second corpus manifest changed')
+    atomic(out,manifest)
 if __name__=='__main__':main()

@@ -10,7 +10,12 @@ def metrics(rows,index,truth,line_starts):
     total=sum(math.isfinite(s) for s,_ in truth)
     def quant(x,q):return round(float(np.percentile(x,q)),1) if len(x) else None
     false=sum(v is not None and i is None for v,i in zip(rows,index))
+    expected_in_input=sum(i is not None and math.isfinite(truth[i][0]) for i in index)
+    accepted=sum(v is not None for v in rows)
+    signed_starts=[(v['start']-truth[i][0])*1000 for _,v,i in pairs]
+    signed_ends=[(v['end']-truth[i][1])*1000 for _,v,i in pairs if math.isfinite(truth[i][1])]
     lines={i for i in line_starts if math.isfinite(truth[i][0])}
+    line_errors=[abs(v['start']-truth[i][0])*1000 for _,v,i in pairs if i in lines]
     last=-1;disorder=0
     for v in rows:
         if v:
@@ -19,8 +24,14 @@ def metrics(rows,index,truth,line_starts):
     return dict(total=total,aligned=len(errors),unlocated=total-len(errors),coverage=round(len(errors)/total,4),
                 **{f'at{t}':int((errors<=t+1e-8).sum()) for t in (100,300,500,1000)},
                 median=quant(errors,50),p95=quant(errors,95),end_median=quant(ee,50),end_p95=quant(ee,95),
-                lines=len(lines),line500=sum(i in lines and abs(v['start']-truth[i][0])<=.5 for _,v,i in pairs),
-                fake=index.count(None),false_accepted=false,disorder=disorder)
+                lines=len(lines),line500=int(sum(i in lines and abs(v['start']-truth[i][0])<=.5 for _,v,i in pairs)),
+                fake=index.count(None),false_accepted=false,disorder=disorder,
+                input_words=len(rows),input_accepted=accepted,input_refused=len(rows)-accepted,
+                missing_from_text=total-expected_in_input,refused_present=expected_in_input-len(errors),
+                start_signed_median=quant(signed_starts,50),end_signed_median=quant(signed_ends,50),
+                ends_scored=len(ee),lines_scored=len(line_errors),line_median=quant(line_errors,50),line_p95=quant(line_errors,95),
+                **{f'end_at{t}':int(sum(e<=t+1e-8 for e in ee)) for t in (100,300,500,1000)},
+                **{f'line_at{t}':int(sum(e<=t+1e-8 for e in line_errors)) for t in (100,300,500,1000)})
 
 def variants(d):
     yield 'direct',d['direct']

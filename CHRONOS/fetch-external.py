@@ -39,13 +39,25 @@ def main():
             name='musdb'+str(idx+1)
             d=Path('private/external')/name;d.mkdir(parents=True,exist_ok=True)
             if info.file_size>100*1024**2:raise ValueError('track bound')
+            receipt=d/'origin.json'
+            if receipt.exists():
+                saved=json.loads(receipt.read_text())
+                if (saved['member']==info.filename and saved['crc32']==info.CRC
+                    and sha(d/'audio.wav')==saved['audio_sha'] and sha(d/'annotation.csv')==saved['reference_sha']):
+                    continue
+                raise ValueError('existing MUSDB evidence differs')
             # Force a single bounded retrieval of the compressed payload.
             archive.fp.seek(info.header_offset)
             header=archive.fp.read(30)
             a,b=struct.unpack_from('<HH',header,26)
             archive.fp.seek(info.header_offset+30+a+b)
             packed=archive.fp.read(info.compress_size)
-            raw=zlib.decompress(packed,-15) if info.compress_type==zipfile.ZIP_DEFLATED else packed
+            if info.compress_type==zipfile.ZIP_DEFLATED:
+                decoder=zlib.decompressobj(-15)
+                raw=decoder.decompress(packed,info.file_size+1)
+                if not decoder.eof or decoder.unused_data:raise ValueError('invalid ZIP payload')
+            elif info.compress_type==zipfile.ZIP_STORED:raw=packed
+            else:raise ValueError('unsupported ZIP compression')
             if len(raw)!=info.file_size or zlib.crc32(raw)!=info.CRC:raise ValueError('ZIP CRC')
             (d/'audio.wav').write_bytes(raw)
             resp=requests.get(ann['links']['self'],timeout=20);resp.raise_for_status()

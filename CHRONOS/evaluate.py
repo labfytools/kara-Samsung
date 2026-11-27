@@ -36,22 +36,30 @@ def record(name):
     if sha(source)!=cfg['hashes'][filename]:raise ValueError('recording changed')
     cue=Path('private/asr')/(name+'-turbo.json')
     h=json.loads(cue.read_text())
-    if not h['complete'] or h['source']!=sha(Path('private/umx')/name/'vocals.wav'):raise ValueError('ASR evidence missing or stale')
+    def stem_identity(branch):
+        home=Path('private',branch,name)
+        receipt=json.loads((home/'stem.json').read_text())['identity']
+        if receipt[0]!=cfg['hashes'][filename]:raise ValueError('stem recording mismatch')
+        wave=home/'vocals.wav'
+        if wave.exists() and sha(wave)!=receipt[-1]:raise ValueError('stem integrity')
+        return receipt[-1]
+    if not h['complete'] or h['source']!=stem_identity('umx'):raise ValueError('ASR evidence missing or stale')
     heard=observed(h);reference=Path('private/inputs')/name/'lyrics.txt'
     original=[l.split() for l in reference.read_text().splitlines()]
     models={};inventory=identity()
     for kind in ['umx','demucs']:
         folder=Path('private/multilingual')/(name+'-'+kind)
         if not folder.exists():continue
-        models[kind]=(folder,np.load(Path('private/huang-cache')/(name+'-'+kind+'.npy')))
+        stem_hash=stem_identity('umx' if kind=='umx' else 'stems')
+        models[kind]=(folder,np.load(Path('private/huang-cache')/(name+'-'+kind+'.npy')),stem_hash)
     records=[];details={}
     for f in sorted(models['umx'][0].glob('*.json')):
         case=f.stem;views={};contrast={};w=None
-        for mode,(folder,lp) in models.items():
+        for mode,(folder,lp,stem_hash) in models.items():
             other=folder/f.name
             if not other.exists():continue
             data=json.loads(other.read_text())
-            if data['text_sha']!=sha(reference):raise ValueError('text identity')
+            if data['text_sha']!=sha(reference) or data['audio_sha']!=stem_hash:raise ValueError('text or stem identity')
             if w is not None and (w!=data['words'] or index!=data['index']):raise ValueError('inconsistent variant')
             w=data['words'];index=data['index'];views[mode]=data['rows']
             contrast[mode]=scores(lp,views[mode],inventory,768/22050)

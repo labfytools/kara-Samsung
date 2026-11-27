@@ -10,6 +10,18 @@ class Tests(unittest.TestCase):
         d=metrics([None,dict(start=1.,end=1.5),dict(start=2.,end=3.)],[0,1,None],[(0.,.5),(1.,1.5)],[0])
         self.assertEqual((2,1,1,1,0),(d['total'],d['at300'],d['unlocated'],d['false_accepted'],d['line500']))
 
+    def test_target_omission_and_extra_token_are_separate(self):
+        d=metrics([None,dict(start=.4,end=.8)],[1,None],[(0.,.1),(.3,.4)],[0])
+        self.assertEqual((1,1,1,1),(d['input_refused'],d['missing_from_text'],d['refused_present'],d['false_accepted']))
+
+    def test_tagged_draft_round_trip(self):
+        with tempfile.TemporaryDirectory() as t:
+            dest=Path(t)/'new'
+            export(dest,['Ma voix'],[dict(start=.1,end=.2),dict(start=.3,end=.4)],{'tags':{'artist':'Artiste','album':'Album','title':'Chant'}})
+            text=(dest/'words.draft.lrc').read_text()
+            self.assertIn('[ar:Artiste]',text)
+            self.assertEqual(validate(text,True),[(.1,'Ma voix')])
+
     def test_skip_empty_phrase(self):
         rows=[[(0,1,8),(3,4,0),(5,6,0)],[],[(4,5,9),(8,9,0),(9,10,0)]]
         self.assertEqual(chain(rows,0),[(0,1),None,(4,5)])
@@ -26,7 +38,7 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):validate('[00:01.00]<00:01.01>Voix',True)
             with self.assertRaises(ValueError):validate('[00:01.00]<00:01.00>Voix claire',True)
 
-if __name__=='__main__':unittest.main()
+
 
 class PolicyTests(unittest.TestCase):
     def test_padding_is_not_a_new_word_time(self):
@@ -42,3 +54,5 @@ class PolicyTests(unittest.TestCase):
         result=decide([['ma']], [row],None,[],{'umx':[dict(impostor=2.)]})
         self.assertFalse(result[0]['lexical'] or result[0]['acoustic'])
         self.assertEqual(result[0]['source'],'umx')
+
+if __name__=='__main__':unittest.main()
