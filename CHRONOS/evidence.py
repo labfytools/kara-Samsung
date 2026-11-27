@@ -90,8 +90,12 @@ def resources():
         ix=next((i for i,v in enumerate(args) if v.endswith('.py')),None)
         script=Path(args[ix]).stem if ix is not None else 'other'
         label=args[ix+1] if ix is not None and len(args)>ix+1 else ''
-        if '/' in label:label='artefact local'
         op=args[-1] if script=='asr' else ''
+        if script=='hfa_study' and label in ('predict','negatives','score') and len(args)>ix+2:
+            op,label=label,args[ix+2]
+        if script=='end-study' and label=='frozen' and len(args)>ix+2:
+            op,label=label,args[ix+2]
+        if '/' in label:label='artefact local'
         backend={'asr':'whisper.cpp Vulkan','teacher':'whisper.cpp Vulkan','occlusion':'whisper.cpp Vulkan','tifa_local':'tifa.cpp Vulkan',
                  'unmix':'ONNX CPU','phonetic':'ONNX CPU','parakeet':'ONNX CPU','separate':'torch CPU','multilingual':'torch CPU',
                  'augment':'torch CPU','syllables':'torch CPU'}.get(script,'CPU')
@@ -114,6 +118,14 @@ def resources():
             else:work='aucune nouvelle fenêtre acoustique observée'
             if d['code']==0 and work=='aucune nouvelle fenêtre acoustique observée':
                 assurance='parcours terminé, aucun nouveau calcul de fenêtre attesté'
+        if script=='multilingual' and lines is not None:
+            # The decoder prints a historical inference time on warm reads.
+            # A matrix written within this exact scope attests fresh features.
+            matrix=Path('private/huang-cache')/(label+'.npy')
+            if matrix.is_file() and d['start']<=matrix.stat().st_mtime<=d['start']+d['elapsed']+.01:
+                work='calcul acoustique observé'
+            else:
+                work='pas de nouvelle matrice attestée pour ce scope'
         why=d.get('reason')
         data.append(dict(receipt=f.name,sha256=sha(f),stage=script,case=label,variant=op,
             attestation=assurance if d['code']==0 else 'tentative interrompue ou en erreur',

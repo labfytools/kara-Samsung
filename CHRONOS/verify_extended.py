@@ -42,6 +42,19 @@ def main():
     pair=receipt('corroboration')
     check(len(pair)==2*12*(len(first)+len(second)),'paired evidence cohort');measures(pair)
     measures(receipt('corroboration-sealed'));measures(receipt('sealed'))
+    fake_lines=receipt('negative-line-exports')
+    check(len(fake_lines)==3*4*(len(first)+len(second)),'whole false-line cohort')
+    for r in fake_lines:
+        check(0<=r['artificial_lines_emitted']<=r['artificial_lines']<=2,'natural negative-line layout')
+        check(0<=r['artificial_words_retained']<=r['artificial_words'],'negative word count')
+    bands=receipt('confidence-bands')
+    for label,names in [('A-final',first),('B-transfert',second)]:
+        expected=sum(next(x['total'] for x in read(root/'qualification'/(n+'.json'))
+                       if x['control']=='clean' and x['method']=='supported') for n in names)
+        check(sum(r['real_words'] for r in bands if r['cohort']==label)==expected,'confidence total '+label)
+    completion=receipt('cohort-completion')
+    check(all(r['planned']==r['scored'] for r in completion.values()),'unfinished registered cohort')
+
     for name in ['source-ranking','clock-complementarity','repeatability','ends-pooled','player-compatibility','resources-summary',
                  'cohort-summary','processing-typical','model-extensions','targets','local-audit','verification']:receipt(name)
     check(read('protocol.json')['publication'] is False,'publication policy changed')

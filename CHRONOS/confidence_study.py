@@ -19,6 +19,7 @@ def evidence_label(row):
 
 def study(cohorts):
     from preliminary import gold
+    policy = sha('protocol.json')
     results = []
     for cohort, names in cohorts.items():
         for case in names:
@@ -27,7 +28,7 @@ def study(cohorts):
             counts = defaultdict(Counter)
             for file in sorted(folder.glob('*.json')):
                 data = json.loads(file.read_text())
-                if data['policy'] != sha('protocol.json'):
+                if data['policy'] != policy:
                     raise ValueError('unexpected evidence policy')
                 for row, index in zip(data['rows'], data['index'], strict=True):
                     # Synthetic edits change the prevalence. Measure artificial
@@ -46,7 +47,7 @@ def study(cohorts):
             if sum(c['real_words'] for c in counts.values()) != sum(math.isfinite(a) for a, _ in truth):
                 raise ValueError(f'incomplete clean prediction for {case}')
             for label, counter in counts.items():
-                results.append(dict(cohort=cohort, case=case, evidence=label,
+                results.append(dict(cohort=cohort, case=case, evidence=label, policy_sha256=policy,
                                     **{k: counter[k] for k in ('real_words', 'at300', 'at500', 'negative_words')}))
     write_table('confidence-observations', results)
     summary = {}
@@ -56,7 +57,7 @@ def study(cohorts):
         state['songs_with_label'] += 1
         for field in ('real_words', 'at300', 'at500', 'negative_words'):
             state[field] += item[field]
-    write_table('confidence-bands', [dict(cohort=k[0], evidence=k[1], **v) for k, v in summary.items()])
+    write_table('confidence-bands', [dict(cohort=k[0], evidence=k[1], policy_sha256=policy, **v) for k, v in summary.items()])
 
 
 def explain(path):
@@ -71,6 +72,9 @@ def explain(path):
         raise ValueError('this evidence table describes method support with supplied lyrics')
     rows = json.loads(Path('results/confidence-bands.json').read_text())
     dev = {r['evidence']: r for r in rows if r['cohort'] == 'développement et réglage'}
+    policy = draft['provenance'].get('policy_sha256')
+    if not dev or policy != sha('protocol.json') or any(r['policy_sha256'] != policy for r in dev.values()):
+        raise ValueError('evidence labels belong to a different policy')
     print(json.dumps(dict(recording=receipt['identity'][0], source_draft=sha(path / 'draft.json'),
         observations=sha('results/confidence-bands.json'), reference_counts=dev,
         lines=[[dict(word=w['text'], evidence=evidence_label(w['observation']) if w['observation'] else 'abstention')

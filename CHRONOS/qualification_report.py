@@ -154,6 +154,22 @@ def main():
         add(table(['Seconde source','Comparaisons','Source correcte préférée','Préférence erronée','Indéterminées'],[
             [k,sum(v.values()),v['correct'],v['false'],v['abstain']] for k,v in counts.items()]))
         add('Les deux sources sont évaluées contre le même audio. Les formes communes ne peuvent départager les sources. Le résultat conserve les deux textes. [Paires mesurées](results/source-ranking.csv)')
+    if Path('results/negative-line-exports.json').is_file():
+        from collections import Counter,defaultdict
+        groups=defaultdict(Counter)
+        for r in read('negative-line-exports'):
+            for k in ('artificial_lines','artificial_lines_emitted','artificial_words','artificial_words_retained'):
+                groups[r['method']][k]+=r[k]
+        add('## Lignes artificielles relues dans les fichiers LRC')
+        add(table(['Méthode','Lignes artificielles émises','Mots artificiels retenus'],
+            [[k,rate(v['artificial_lines_emitted'],v['artificial_lines']),rate(v['artificial_words_retained'],v['artificial_words'])] for k,v in groups.items()]))
+        add('Quatre éditions artificielles par piste préservent les coupures naturelles du texte ajouté. Les deux fichiers exportés ont été relus dans chaque cas. [Résultats par titre et variante](results/negative-line-exports.csv)')
+    if Path('results/confidence-bands.json').is_file():
+        add('## Indices de fiabilité sur les onze artistes')
+        add(table(['Indices observés','Mots réels ±300','Mots réels ±500','Mots artificiels avec cet indice'],
+            [[r['evidence'],frac(r,'at300','real_words'),frac(r,'at500','real_words'),r['negative_words']]
+             for r in read('confidence-bands') if r['cohort']=='A-final']))
+        add('Les deux colonnes temporelles portent sur les textes de référence. Le nombre de mots artificiels dépend du plan de corruption. [Bandes et effectifs](results/confidence-bands.csv)')
     add('## Calcul, rejets et reproduction')
     res=read('resources-summary');add(f"Le journal contient {res['scopes']} exécutions protégées, dont {res['successes']} terminées avec succès, {res['deferrals']} reports et {res['errors']} sorties en erreur. Pics échantillonnés de {res['max_cpu_c']} °C CPU et {res['max_gpu_c']} °C GPU. Mémoire maximale du scope {res['max_scope_mib']} Mio, minimum de mémoire disponible système {res['min_system_available_mib']} Mio. Le délai de file et les essais de recherche s’ajoutent au temps de traitement d’une piste isolée. [Reçus par étape](results/resources.csv) · [Par enregistrement](results/resources-by-case.csv) · [Par opération](results/resources-by-stage.csv)")
     add('Les fichiers détaillés donnent aussi les décalages signés, erreurs de fin, taux de refus, incohérences, comptes aux quatre tolérances et effets sur les voisins. Les données sources restent dans le laboratoire privé. [Comparatif complet](results/comparisons.csv) · [Contrôles négatifs](results/all-controls.csv) · [Erreurs locales d’alignement](results/alignment-diagnosis.csv) · [Fins par titre](results/ends-comparison.csv) · [Protocole et reproduction](EXPERIMENTS.md)')
