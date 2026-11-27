@@ -27,3 +27,18 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):validate('[00:01.00]<00:01.00>Voix claire',True)
 
 if __name__=='__main__':unittest.main()
+
+class PolicyTests(unittest.TestCase):
+    def test_padding_is_not_a_new_word_time(self):
+        from lexical import observed
+        receipt=dict(complete=True,raw=[dict(start=10,end=12)],wire=[[
+            'segment 0 3000 0.0','token 100 .9 2068656c6c6f 10','token 2500 .99 206c617465 11']])
+        seen=observed(receipt)
+        self.assertEqual([(w,t) for w,t,p in seen],[('hello',11.)])
+
+    def test_unverified_acoustic_ranking(self):
+        from policy import decide
+        row=dict(start=1.,end=1.25,phones=[['m',1.]],margin=-4.)
+        result=decide([['ma']], [row],None,[],{'umx':[dict(impostor=2.)]})
+        self.assertFalse(result[0]['lexical'] or result[0]['acoustic'])
+        self.assertEqual(result[0]['source'],'umx')

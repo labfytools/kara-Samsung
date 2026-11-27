@@ -1,0 +1,16 @@
+{
+  "development": ["embers"],
+  "tuning": ["hila"],
+  "historical_regression": ["crowd", "seculaire"],
+  "final": ["peyote","falling","fire","wrong","rnb","popen","statement","rockfr","reggaefr","popfr","confession"],
+  "separation": "UMX-HQ full song, 16 s cores and 2 s context; optional htdemucs 18 s cores and 3 s context",
+  "alignment": "Huang multilingual, original-rate vocal emissions, strict CTC, no duration penalty; one 768/22050 s latency correction",
+  "deep_trigger": "fraction of UMX words missing or mean phone margin < -3 exceeds 0.20",
+  "selection": "ordered line sequence maximizing mean of weakest third of word margins; change cost 0.3",
+  "acoustic_support": "local equal-length alternative phone path advantage >= -0.5 nat/phone and mean forced margin >= -3",
+  "lexical_support": "unambiguous maximum ordered match to independent Turbo Q5 DTW, >=0.25 token confidence, within 650 ms",
+  "outputs": ["proposal","supported (lexical OR acoustic)","lexical_only"],
+  "publication": false,
+  "qualify_per_recording": true,
+  "holdout_gold_open_after_freeze": true
+}

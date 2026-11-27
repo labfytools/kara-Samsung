@@ -1,0 +1,10 @@
+#!/bin/bash
+set -eu
+umask 077
+exec 9>private/compute.lock
+if [[ -f private/deadline ]]; then export CHRONOS_DEADLINE=$(<private/deadline); fi
+remaining=$((${CHRONOS_DEADLINE:-$(($(date +%s)+10800))}-$(date +%s)))
+(( remaining>0 )) || exit 2
+flock -w "$remaining" 9 || exit 2
+printf '%s · %s\n' "$(date -Is)" "$*" >>private/live.log
+exec systemd-run --quiet --user --scope -p MemoryMax=8G -p MemorySwapMax=0 -p CPUQuota=200% nice -n 15 /usr/bin/python3 -B guard.py "$@" >>private/live.log 2>&1

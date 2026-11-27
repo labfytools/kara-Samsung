@@ -1,0 +1,152 @@
+{
+  "embers": {
+    "folder": "../../kara-Samsung/.runtime/omega-ii/ctc-heldout/en-embers",
+    "hashes": {
+      "audio.mp3": "82da58ddd265f00cc8c6cb137574a48e9512623814f74bdfdaded30a51ffe4eb",
+      "words.words.txt": "7251dfd9c5e3361467412348116bc5f97205928a391077635565900a67d46264",
+      "manual.csv": "0feeb9c471d300cbafdcf08bd7507c7f00b1e4c4d760f19d523e33b23776909f",
+      "lines.csv": "2b78cc09125bdcb40f32999546102c97c01e6bd0911b0dd08c90e4723d37b9b2"
+    },
+    "split": "dev"
+  },
+  "crowd": {
+    "folder": "../../kara-Samsung/.runtime/omega-ii/ctc-heldout/en-crowd",
+    "hashes": {
+      "audio.mp3": "dcb3a02dd11827dab6d94da5f20091321288038cd533c7e25f0a0c6b353a9ad5",
+      "words.words.txt": "4c9b05419e8a651f596f911344f18d97785fc6c624cf7792f622dcac8c2b194a",
+      "manual.csv": "b4a1dd32f42a88f6f556c7885dfc3ab6562167c4c81dfc99a33aa4f04b5db69c",
+      "lines.csv": "2677b4545771881ff352cefe8b6fb39e7fca52fe193e4796215a89e5cc073b8c"
+    },
+    "split": "regression"
+  },
+  "seculaire": {
+    "folder": "../../kara-Samsung/.runtime/omega-ii/ctc/fr-seculaire",
+    "hashes": {
+      "audio.mp3": "5430fecd37ee3cf84b3baa6183a5f4605693d40319286a6fd8249a7efb9d7b92",
+      "words.words.txt": "671d33b03806d741e543291ac69f0cebf7e1d79ced2802d1c5951c85cc6e9525",
+      "manual.csv": "3db0d9cf25ac7b6becc94ce84d6863a18059018e2a80acd519c5d8cb3bdbf15a",
+      "lines.csv": "6836e18fb7fcb1bd381197ef344437da442464908ced8818b2a634f77d9471fe"
+    },
+    "split": "regression"
+  },
+  "hila": {
+    "folder": "private/corpus/hila",
+    "hashes": {
+      "audio.mp3": "ebef56766822631b51bada37e403ddcf9ef08d9a902e74b5ec635f7589537c1c",
+      "words.words.txt": "f447cec1cf8d90f765172088f48cd988d53011d0a478358ee22a6360fa497158",
+      "manual.csv": "0c9962ef612c8f33c5fd0ad9ac5250f9a6437a4df495c45598a9f3e5f76af859",
+      "lines.csv": "81b1d13857d2a56931bc2967f169adb07da3d0d9c7928c435af2779761bcbc09"
+    },
+    "split": "tune"
+  },
+  "peyote": {
+    "folder": "private/corpus/peyote",
+    "hashes": {
+      "audio.mp3": "9a675e89bb3b4882a38c0571475eff6917db4bc1d96ec19e3e910995741ffe99",
+      "words.words.txt": "f05c70857132cca9a4977ee829926cee9263d9599a4d91887ec81d658a994fc6",
+      "manual.csv": "54a5e1c674632c936bbf43bbf1ae2058d1a00b19256aae5d6e2e7727a503dae7",
+      "lines.csv": "8a3721fe7e97844bdc809a9a5bafbd701ecef026b10e5a6fe305cf6b91e8de25"
+    },
+    "split": "final"
+  },
+  "fire": {
+    "folder": "private/corpus/fire",
+    "hashes": {
+      "audio.mp3": "9d51450a081eb62b1d5149ff5199eb5912ba258e51709a459914da121b3dab3e",
+      "words.words.txt": "7404f250cde17f68e607838747e66687f60077f79562f26dfcafcc4ad437a0d8",
+      "manual.csv": "11c77799a7bde6b96e12be9f9c233d912437a6fd2f16541e031c056415c4db0b",
+      "lines.csv": "913c279ea2b3b00e6ca9bb40c79ca0c343c94be6513a4b2fe650e3ba36a94145"
+    },
+    "split": "final"
+  },
+  "falling": {
+    "folder": "private/corpus/falling",
+    "hashes": {
+      "audio.mp3": "329370ace77af31c2f4174a25c2c1125c869cf087e8c0c51c982ddef04028321",
+      "words.words.txt": "c1e78faa3729cc6e32985774855f36c5576d77a889f6a1818057d04952e6e049",
+      "manual.csv": "93cd78baf120a6c95de244df22d2ef5545adc486545aced8a4bcd17741889adb",
+      "lines.csv": "e3847f22fd0351e5cd7f3d98ea18dada05926e68c876d0b862adabb4dc32e7b9"
+    },
+    "split": "final"
+  },
+  "wrong": {
+    "folder": "private/corpus/wrong",
+    "hashes": {
+      "audio.mp3": "fcd934d27f95c573d2e7d448d627ade1ade4b15667693b99b7e34b455332c9ac",
+      "words.words.txt": "4e6a6dcddf867e6d6d0c35f0f74a164fdb7d97ca3cc0302ad6c86f0bce52b66d",
+      "manual.csv": "690e2b287c09c534bb5ee1b248a35238eaf17552ff9b91623711b2a884f0d0ef",
+      "lines.csv": "cdc5c62661783e63e3c95f683585254c2658f0f47cb2fb8c66a7a3268ede4998"
+    },
+    "split": "final"
+  },
+  "statement": {
+    "folder": "private/corpus/statement",
+    "hashes": {
+      "audio.mp3": "c7da05309e6eb613601b427a019cd54d157df7ce93bea0924bdef906b5d99cee",
+      "words.words.txt": "fe59045f2e23b9459705656e01d6fee276ec20ff4c8c75e732f77ff47aecdd3a",
+      "manual.csv": "54331e5500a487aa44d2a5479f565af014db01576d95322c006301a73a10fff6",
+      "lines.csv": "69feebe61ba707b48a23f7cc2a389a41fe3341cfd576776b2fd1a2133b9ef394"
+    },
+    "split": "final"
+  },
+  "confession": {
+    "folder": "private/corpus/confession",
+    "hashes": {
+      "audio.mp3": "e883d967a43cc57d4800405c60903c79b0c5116462a01113f0863b93da99108d",
+      "words.words.txt": "7315e6c0d2c163afaa5598f64362567ff55276f7dff0582779aab26c4d527c47",
+      "manual.csv": "1f42ce09e3aedbb775c46d1e0027e81a21385925a42cd6d3e496b6d1b3f8cebe",
+      "lines.csv": "8841cb352f51b376ae62fbf2627314da8ffc0f79fdc9533830d59013149300e6"
+    },
+    "split": "final"
+  },
+  "reggaefr": {
+    "folder": "private/corpus/reggaefr",
+    "hashes": {
+      "audio.mp3": "3a883da5c11807286351b0f75e45101512fba3a2bbb83ce7e71482c5cfbd77d3",
+      "words.words.txt": "1f78570cf9369a1d94386339a3c7bec5a645899d2140c94601ebbbc40edbd00c",
+      "manual.csv": "1ac2a93323141936d062ff904e5c2e37aa6dbb5bc18a8e03e528435cac6ea534",
+      "lines.csv": "75aa08a22891f66c3ade343f9e3f8513f9bcfb0813b69cb1a2a5fe5f73ec3e42"
+    },
+    "split": "final"
+  },
+  "popfr": {
+    "folder": "private/corpus/popfr",
+    "hashes": {
+      "audio.mp3": "b9bc3c76bc608b357e19b1bca48855bc3ca7ec53e9e91182796151a2bb0f6666",
+      "words.words.txt": "7ce9a35f30c847607ca5ab02052a41bb3ba00548bc7a1ca42ccbb10ad1003c3b",
+      "manual.csv": "4d555e53456aed8287fead469330cd89319850bc28026042db43f64481cf1d66",
+      "lines.csv": "a7ae77d4f85fd61ce0704967a579c44bb6840a3f81c3335c4df6660a97669398"
+    },
+    "split": "final"
+  },
+  "rnb": {
+    "folder": "private/corpus/rnb",
+    "hashes": {
+      "audio.mp3": "24090af9ca4886bb0551f7c1896c249af3311cce1c585092054ed5c428834d44",
+      "words.words.txt": "1a03b21b3ab66050987de7c68cc86cd597f03d5f4785d3fe13774218d6182d33",
+      "manual.csv": "040bb6c15c870b2a0ce39ee8f302bf74848ec4788305daf71b5094d1a3deb3b5",
+      "lines.csv": "00714245b1f67ee62641e814eade6f133a9d32511980ce60e09cc6f47c02bcf7"
+    },
+    "split": "final"
+  },
+  "rockfr": {
+    "folder": "private/corpus/rockfr",
+    "hashes": {
+      "audio.mp3": "70604fd7244fa10f682a747b09af76bd80eaf71219dca5da31a7df07b6fb55b7",
+      "words.words.txt": "6485d0c1484ecc9d3ee59b3ab22891e6c930f55d1e9dd2fe5e44e44179c4c043",
+      "manual.csv": "422485a7165cb055c3936fefa42f2e2f50a8c64a29a2b8a837bee20dcbdc65cd",
+      "lines.csv": "8dd7ff608561dad727f3f42a05417d871697827d130efc7dffffde57de8ae965"
+    },
+    "split": "final"
+  },
+  "popen": {
+    "folder": "private/corpus/popen",
+    "hashes": {
+      "audio.mp3": "80281dbb9a9c311222fa3da80f0765bff8efee46758ba3ab5238b487a16b28af",
+      "words.words.txt": "edda1fa9a462f7df4d00381ea4f757ed86e93d5806e921cf63bc015c23284428",
+      "manual.csv": "65cb0f161dbf451f4823f399e91a83938efd7151fca59131c9dd28921f5e17fa",
+      "lines.csv": "ad82f696e63975776b0f393bb358422693d8091ec18baa498a886d345981a448"
+    },
+    "split": "final"
+  }
+}

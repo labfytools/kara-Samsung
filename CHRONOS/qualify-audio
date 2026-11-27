@@ -1,0 +1,24 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export CHRONOS_DEADLINE="${CHRONOS_DEADLINE:-$(($(date +%s)+10800))}"
+attempt() {
+ local n=0 rc
+ while :; do
+   date -Is >>private/live.log
+   if "$@"; then return 0; else rc=$?; fi
+   n=$((n+1))
+   if [[ $rc != 2 || $n -ge 6 || $(date +%s) -ge $CHRONOS_DEADLINE ]]; then return "$rc"; fi
+   sleep 25
+ done
+}
+for id do
+ dir=$(jq -er --arg id "$id" '.[$id].folder' results/corpus.json)
+ lang=en-us; asrlang=en
+ case "$id" in seculaire|confession|reggaefr|rockfr|popfr) lang=fr-fr; asrlang=fr;; esac
+ echo "Qualification aveugle · $id · UMX-HQ puis CTC chant, ASR libre et Demucs" >>private/live.log
+ attempt ./umx-run "$id"
+ attempt ./run asr.py "$id" "private/umx/$id/vocals.wav" "$asrlang" turbo
+ attempt ./run separate.py "$id" "$dir/audio.mp3"
+ attempt ./run multilingual.py "$id-demucs" "private/stems/$id/vocals.wav" "private/inputs/$id/lyrics.txt" "$lang"
+done

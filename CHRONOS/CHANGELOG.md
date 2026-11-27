@@ -3,3 +3,7 @@
 ## Banc expérimental
 
 Le banc compte tous les mots annotés, y compris les abstentions. Il mesure séparément les erreurs de début et de fin, les débuts de ligne et les mots artificiels acceptés. L’export privé conserve le texte et les observations manquantes dans un manifeste. Une ligne incomplète reste absente des deux brouillons LRC.
+
+## Moteur candidat et qualification aveugle
+
+CHRONOS compare trois modèles d’alignement, les voix isolées par UMX-HQ ou Demucs et les observations libres de Turbo ou HeartTranscriptor. Le protocole fixe le choix des propositions et les règles d’abstention avant le dépouillement des onze titres finaux. Le banc conserve séparément la vérité terrain, les entrées non minutées, les émissions et les décisions.

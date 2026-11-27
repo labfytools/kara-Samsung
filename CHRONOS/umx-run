@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export PYTHONPATH="$(realpath ../bin)" OPENBLAS_NUM_THREADS=1
+for id do
+ dir=$(jq -r --arg id "$id" '.[$id].folder' results/corpus.json)
+ ./guarded ../../kara-Samsung/.runtime/omega-ii/ctc/venv/bin/python -Bu unmix.py "$id" "$dir/audio.mp3"
+ lang=en-us
+ case "$id" in seculaire|confession|reggaefr|rockfr|popfr) lang=fr-fr;; esac
+ ./run multilingual.py "$id-umx" "private/umx/$id/vocals.wav" "private/inputs/$id/lyrics.txt" "$lang"
+done
