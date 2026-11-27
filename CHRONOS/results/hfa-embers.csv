@@ -1,0 +1,4 @@
+case,method,known_input_units,inference_decode_s,total,aligned,unlocated,coverage,at100,at300,at500,at1000,median,p95,end_median,end_p95,lines,line500,fake,false_accepted,disorder,input_words,input_accepted,input_refused,missing_from_text,refused_present,start_signed_median,end_signed_median,ends_scored,lines_scored,line_median,line_p95,end_at100,end_at300,end_at500,end_at1000,line_at100,line_at300,line_at500,line_at1000
+embers,CTC,183,30.83,189,183,6,0.9683,70,151,156,165,127.5,1825.6,112.3,2423.1,42,33,0,0,0,189,183,6,0,6,83.9,-60.1,183,39,125.0,2052.3,86,125,144,154,15,32,33,36
+embers,frame_edge,183,30.83,189,183,6,0.9683,64,110,116,136,169.2,3119.5,178.5,3099.1,42,26,0,0,0,189,183,6,0,6,49.8,33.0,183,39,178.9,2519.8,67,102,108,129,11,24,26,30
+embers,huang,183,30.83,189,189,0,1.0,113,167,169,172,83.9,1720.6,168.0,2533.6,42,37,0,0,0,189,189,0,0,0,49.8,-111.8,189,42,73.1,1945.8,73,112,131,158,29,36,37,39

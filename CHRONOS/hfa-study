@@ -1,0 +1,19 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export OPENBLAS_NUM_THREADS=1 PYTHONPATH="$(realpath ../bin)"
+python hfa_setup.py
+for id in embers hila;do ./retry-resource ./run hfa_study.py predict "$id";done
+python hfa_study.py fit
+if jq -e '.eligible|length>0' results/hfa-selection.json >/dev/null;then
+ for id in indie2 stripped electro indieen;do
+  while [[ ! -f private/multilingual/$id-umx/clean.json ]];do
+    (( $(date +%s)<$(<private/deadline) )) && [[ ! -f private/done ]] || exit 2
+    sleep 15
+  done
+  ./retry-resource ./run hfa_study.py predict "$id";python hfa_study.py score "$id"
+ done
+fi
+for id in nus-adiz nus-samf;do
+ ./retry-resource ./run hfa_study.py predict "$id";python hfa_study.py score "$id"
+done

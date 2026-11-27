@@ -1,0 +1,7 @@
+{
+ "reason": "Embers développement, tête anglaise CTC globale 151/189 à 300 ms contre 167/189 Huang UMX. Vérifier la segmentation automatique des phrases, compte tenu de l'entraînement sur extraits. Aucune mesure du second morceau utilisée dans la règle.",
+ "fit": ["embers","hila"], "transfer": ["indie2","stripped","electro","indieen"],
+ "algorithm":"Sur chaque ligne, encadrer les impulsions Huang corrigées d'une trame par 750 ms et borner la fenêtre au milieu de l'intervalle vers les lignes voisines. Relancer sur les émissions HuBERT déjà calculées les deux décodeurs avec le texte de la ligne. Un mot inconnu ou une ligne sans ancre reste sans repère. Une fenêtre trop courte pour sa prononciation reste sans repère.",
+ "promotion":"Conserver pour essai supplémentaire uniquement les voies ayant au moins autant de mots à 300 ms que Huang UMX sur chacun des deux titres et un gain sur au moins un titre. Ne pas retoucher les paramètres. Une segmentation dépendante du texte ne peut pas établir sa présence.",
+ "diagnostic":"Chaque fenêtre vient d'un autre aligneur automatique. Aucun temps manuel dans l'inférence. Les groupes d'évaluation sont les mêmes que pour l'essai anglais global."
+}

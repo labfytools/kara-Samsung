@@ -51,3 +51,7 @@ Le comparateur de sources ne compte que les formes propres à chaque proposition
 ## Dénominateurs, contrôle du lecteur et coûts réels
 
 Les statistiques distinguent les lignes exportées et les seuls premiers mots, les abstentions et les fins. La transcription libre est dépouillée par correspondances lexicales ordonnées et erreurs temporelles. Le relevé matériel distingue les fenêtres acoustiques réellement observées des relectures de cache. Le contrôle de compatibilité appelle le lecteur de fichier de l’interface Strawberry. L’essai d’horloge et la répétition indépendante sur HILA possèdent leurs propres reçus.
+
+## Chant mélodique et phonèmes manuels
+
+Un diagnostic sur deux interprétations de NUS-48E compare les temps phonétiques à des bornes annotées. Le laboratoire charge la tête anglaise SingAlign sur HuBERT avec ses poids vérifiés, compare CTC et frontières de trames et teste les fenêtres de lignes déterminées automatiquement. La piste de recherche, ses licences, la séparation des cohortes et les limitations du lecteur sont documentées.
