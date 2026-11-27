@@ -1,9 +1,16 @@
 #!/bin/bash
 set -eu
 umask 077
+[[ ! -f private/done ]] || exit 2
 exec 9>private/compute.lock
-if [[ -f private/deadline ]]; then export CHRONOS_DEADLINE=$(<private/deadline); fi
-remaining=$((${CHRONOS_DEADLINE:-$(($(date +%s)+10800))}-$(date +%s)))
+now=$(date +%s)
+if [[ -f private/deadline ]]; then
+  CHRONOS_DEADLINE=$(<private/deadline)
+else
+  CHRONOS_DEADLINE=${CHRONOS_DEADLINE:-$((now+10800))}
+fi
+export CHRONOS_DEADLINE
+remaining=$((CHRONOS_DEADLINE-now))
 (( remaining>0 )) || exit 2
 flock -w "$remaining" 9 || exit 2
 if [[ -f private/resource-hold.json ]]; then

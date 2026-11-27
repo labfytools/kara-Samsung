@@ -46,3 +46,38 @@ def adjust_ends(proposals,supported,audio):
     extended=extend(proposals,vocal_features(audio),drop,hang)
     revised=[dict(row,pulse_end=old['end']) if row else None for row,old in zip(extended,proposals,strict=True)]
     return revised,[row if base else None for row,base in zip(revised,supported,strict=True)]
+
+def finalize(job,method,ends,text,voice):
+    """All numeric work stays inside a guarded scope; no reference times enter."""
+    import ast,numpy as np
+    from common import atomic
+    from lexical import observed
+    from policy import decide,difficult
+    from counterfactual import scores
+    lines=[l.split() for l in text.read_text(encoding='utf-8-sig').splitlines() if l.strip()]
+    def load(kind):
+        d=json.loads((Path('private/multilingual')/(job+'-'+kind)/'clean.json').read_text())
+        if d['text_sha']!=sha(text) or d['words']!=sum(lines,[]):raise ValueError('candidate word identity')
+        return d['rows']
+    cheap=load('umx')
+    if method=='teacher':
+        checks=json.loads((Path('private/teacher')/(job+'-heart')/'full.json').read_text())['rows']['clean']
+        choice=json.loads(Path('verifier-protocol.json').read_text())['choice']
+        proposals,accepted=teacher_decisions(cheap,checks,choice)
+    else:
+        rec=json.loads((Path('private/asr')/(job+'-turbo.json')).read_text())
+        if sha(voice)!=rec['source']:raise ValueError('candidate ASR source')
+        deep=load('demucs') if difficult(cheap) else None
+        code=ast.parse(Path('private/huang/utils.py').read_text())
+        ph=next(ast.literal_eval(n.value) for n in code.body if isinstance(n,ast.Assign) and getattr(n.targets[0],'id','')=='phone_dict')
+        inventory={p:i for i,p in enumerate(ph)}
+        contrasts={k:scores(np.load(Path('private/huang-cache')/(job+'-'+k+'.npy')),rows,inventory,768/22050)
+                   for k,rows in [('umx',cheap),('demucs',deep)] if rows is not None}
+        proposals=decide(lines,cheap,deep,observed(rec),contrasts)
+        accepted=[r if r and (r['lexical'] or r['acoustic']) else None for r in proposals]
+    if ends=='vocal':proposals,accepted=adjust_ends(proposals,accepted,voice)
+    path=Path('private/candidate-decisions');path.mkdir(exist_ok=True)
+    atomic(path/(job+'.json'),dict(proposals=proposals,accepted=accepted,source=sha(text)))
+if __name__=='__main__':
+    import sys
+    finalize(*sys.argv[1:4],Path(sys.argv[4]),Path(sys.argv[5]))

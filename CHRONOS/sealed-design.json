@@ -1,0 +1,6 @@
+{
+ "recordings":{"sealed-en":["en","Songwriterz_-_Back_In_Time"],"sealed-fr":["fr","Mère_nature_-_Law'"]},
+ "inputs":"Original published Jamendo recording and untimed lyrics/*.txt, including original stanza breaks. No lines or word annotations may be fetched until all four candidate artifacts have a durable prediction receipt.",
+ "methods":["support","teacher"],"end":"vocal","route":"actual candidate.py CLI, with explicit language, standard safety guard and no human or corpus timings",
+ "metric":"Whole-word and full-line scores for both outputs, same denominator as the primary study. Map text identities directly when identical or with unique ordered normalized matches otherwise. Report ambiguities as such. No threshold selection. These two artists complement the registered adversarial cohorts."
+}

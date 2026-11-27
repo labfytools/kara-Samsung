@@ -67,6 +67,7 @@ def main():
             for k in peaks:peaks[k]=max(peaks[k],s[k])
             free=min(free,s['available_mib'])
             if deadline and time.time()>=float(deadline):why='budget'
+            if Path('private/done').exists():why='session close'
             if why:
                 pending=why;break
             if child is None:

@@ -1,5 +1,5 @@
 """CHRONOS experimental CLI. All outputs stay inside CHRONOS/private."""
-import argparse,ast,hashlib,json,os,subprocess,sys,wave,uuid
+import argparse,hashlib,json,os,subprocess,sys,wave,uuid,time
 from pathlib import Path
 from common import atomic,sha
 
@@ -10,16 +10,20 @@ def main():
     ap.add_argument('recording',type=Path)
     ap.add_argument('--lyrics',type=Path)
     ap.add_argument('--language',choices=('en','fr','auto'),default='auto')
+    ap.add_argument('--method',choices=('support','teacher'),default='support')
+    ap.add_argument('--word-ends',choices=('pulse','vocal'),default='pulse')
     args=ap.parse_args()
+    started=time.monotonic()
     audio=args.recording.resolve(strict=True)
     text=args.lyrics.resolve(strict=True) if args.lyrics else None
     if not audio.is_file() or text and not text.is_file():raise ValueError('regular input files required')
     os.chdir(Path(__file__).resolve().parent);os.umask(0o077)
     sys.path.insert(0,str(Path('../bin').resolve()))
+    from candidate_evidence import verify_files,dependencies
+    from recording_identity import pcm_identity
     from lexical import observed
     from lrc import export
-    from policy import decide,difficult
-    from counterfactual import scores
+    from policy import difficult
     import numpy as np
     src=sha(audio)
     source_text=sha(text) if text else None
@@ -43,7 +47,10 @@ def main():
     # Jobs are scoped to exact input and implementation. A completed private
     # result is immutable; interrupted work resumes from verified stage caches.
     files=['candidate.py','protocol.json','asr.py','unmix.py','multilingual.py','separate.py','counterfactual.py','policy.py','lexical.py','lrc.py','huang.sha256','results/models.json']
-    identity=[src,source_text,args.language,*(sha(f) for f in files)]
+    files+=['recording_identity.py','candidate_evidence.py','endtime.py','end-protocol.json','common.py','../bin/_kara_turbo.py','../bin/_kara_ctc.py','../bin/_kara_reference.py','../bin/_kara_words.py']
+    if not text:files+=['free_path.py','free-protocol.json']
+    if text and args.method=='teacher':files+=['teacher.py','teacher.c','private/teacher.so','verifier-protocol.json','verifier_study.py']
+    identity=[src,source_text,args.language,args.method,args.word_ends,*(sha(f) for f in files)]
     job='job-'+hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:32]
     output=Path('private/jobs');output.mkdir(parents=True,exist_ok=True)
     import fcntl
@@ -59,13 +66,20 @@ def main():
     def publish():
         if sha(audio)!=src or text and sha(text)!=source_text:raise ValueError('inputs changed during processing')
         if text:(staging/'source.txt').write_bytes(text.read_bytes())
-        atomic(staging/'complete.json',dict(identity=identity,files={p.name:sha(p) for p in staging.iterdir()}))
+        for p in staging.iterdir():
+            with p.open('rb') as f:os.fsync(f.fileno())
+        atomic(staging/'complete.json',dict(identity=identity,wall_seconds=round(time.monotonic()-started,3),files={p.name:sha(p) for p in staging.iterdir()}))
         staging.rename(output/job)
+        fd=os.open(output,os.O_DIRECTORY|os.O_RDONLY)
+        try:os.fsync(fd)
+        finally:os.close(fd)
     def measure(script,*a):
         launch('./run',script,*a)
     try:
         provenance=dict(recording_sha256=src,policy_sha256=sha('protocol.json'),model_manifest_sha256=sha('results/models.json'),
                         language=language,language_request=args.language,duration=duration,tags=tags)
+        provenance.update(method=args.method if text else 'free-turbo',word_end_method=args.word_ends if text else None)
+        if args.method=='teacher' and text:provenance['policy_sha256']=sha('verifier-protocol.json')
         if text:provenance.update(lyrics_sha256=source_text,lyrics_source=str(text))
         def abstain(reason):
             if text:export(staging,lines,[None]*sum(map(len,tokenized)),provenance)
@@ -78,6 +92,8 @@ def main():
             abstain('langue incertaine ou hors du domaine évalué');return
         py=Path('../../kara-Samsung/.runtime/omega-ii/ctc/venv/bin/python')
         os.environ['PYTHONPATH']=str(Path('../bin').resolve())
+        provenance['decoded_audio']=pcm_identity(audio)
+        provenance['verified_models']=verify_files(dependencies(args.method,text))
         launch('./guarded',py,'-Bu','unmix.py',job,audio)
         voice=Path('private/umx')/job/'vocals.wav'
         with wave.open(str(voice),'rb') as wav:
@@ -87,27 +103,45 @@ def main():
                 if samples.min()<-1 or samples.max()>1:audible=True;break
         if not audible:
             abstain('aucun signal vocal au-dessus du plancher numérique de la piste séparée');return
-        measure('asr.py',job,voice,language,'turbo')
-        rec=json.loads((Path('private/asr')/(job+'-turbo.json')).read_text())
-        heard=observed(rec)
+        if not text or args.method=='support':
+            measure('asr.py',job,voice,language,'turbo')
+            rec=json.loads((Path('private/asr')/(job+'-turbo.json')).read_text())
+            heard=observed(rec)
         if not text:
-            staging.mkdir()
+            if language=='auto':
+                from _kara_words import detect_language,words
+                language=detect_language(words(' '.join(v['text'] for v in rec['raw']))) or 'auto'
+            provenance.update(method='free-consensus',language=language,policy_sha256=sha('free-protocol.json'))
+            groups=[]
+            if language in ('en','fr') and heard:
+                other=dependencies('teacher',True)
+                other['HeartTranscriptor'].append(Path('private/heart/decoder'))
+                provenance['verified_models'].update(verify_files(other))
+                measure('asr.py',job,voice,language,'heart')
+                measure('free_path.py',job,'fr-fr' if language=='fr' else 'en-us',voice)
+                free=json.loads((Path('private/free')/(job+'.json')).read_text())
+                groups=free['groups']
+            fragments=[' '.join(r['text'] for r in g) for g in groups]
+            export(staging,fragments,[r for g in groups for r in g],provenance)
+            if not fragments:atomic(staging/'abstention.json',dict(reason='aucun fragment libre corroboré et localisé',provenance=provenance))
             atomic(staging/'asr.draft.json',dict(status='unverified_free_transcription',provenance=provenance,observations=heard,
                 windows=[dict(start=v['start'],end=v['end'],text=v['text']) for v in rec['raw']]))
             publish();print((output/job).resolve());return
         lang='fr-fr' if language=='fr' else 'en-us'
         measure('multilingual.py',job+'-umx',voice,text,lang,'clean')
-        def load(kind):return json.loads((Path('private/multilingual')/(job+'-'+kind)/'clean.json').read_text())['rows']
-        cheap=load('umx');deep=None
-        if difficult(cheap):
-            measure('separate.py',job,audio)
-            measure('multilingual.py',job+'-demucs',Path('private/stems')/job/'vocals.wav',text,lang,'clean')
-            deep=load('demucs')
-        code=ast.parse(Path('private/huang/utils.py').read_text())
-        ph=next(ast.literal_eval(n.value) for n in code.body if isinstance(n,ast.Assign) and getattr(n.targets[0],'id','')=='phone_dict')
-        contrasts={kind:scores(np.load(Path('private/huang-cache')/(job+'-'+kind+'.npy')),rows,{p:i for i,p in enumerate(ph)},768/22050) for kind,rows in [('umx',cheap),('demucs',deep)] if rows is not None}
-        proposals=decide(tokenized,cheap,deep,heard,contrasts)
-        accepted=[v if v and (v['lexical'] or v['acoustic']) else None for v in proposals]
+        if args.method=='teacher':
+            measure('teacher.py',job,'heart',language,'full')
+        else:
+            cheap=json.loads((Path('private/multilingual')/(job+'-umx')/'clean.json').read_text())['rows']
+            if difficult(cheap):
+                provenance['verified_models'].update(verify_files(dependencies(args.method,text,deep=True)))
+                measure('separate.py',job,audio)
+                measure('multilingual.py',job+'-demucs',Path('private/stems')/job/'vocals.wav',text,lang,'clean')
+        launch('./guarded','/usr/bin/python','-Bu','candidate_evidence.py',job,args.method,args.word_ends,text,voice)
+        evidence=json.loads((Path('private/candidate-decisions')/(job+'.json')).read_text())
+        if evidence['source']!=source_text:raise ValueError('source changed')
+        proposals,accepted=evidence['proposals'],evidence['accepted']
+        if args.word_ends=='vocal':provenance['end_policy_sha256']=sha('end-protocol.json')
         export(staging,lines,accepted,provenance)
         atomic(staging/'proposals.json',dict(status='unqualified_forced_candidates',rows=proposals))
         publish();print((output/job).resolve())

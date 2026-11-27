@@ -39,3 +39,7 @@ Les émissions chantées, le décodeur conditionné et le modèle phonétique de
 ## Preuves de présence, d’édition et d’exécution
 
 Le décodeur F16 et son quantifié Q5 sont comparés au calcul FP32 de Transformers sur les mêmes préfixes. La lecture seule des verrous Kara donne la priorité à une session vocale. Les traitements en attente partagent le délai de reprise après un déclenchement du PSI. La comparaison de brouillons conserve chaque variante et exige une correspondance acoustique locale entre deux montages.
+
+## Identité de l’enregistrement et validation en conditions d’utilisation
+
+Le candidat vérifie l’identité PCM décodée et conserve le texte source exact. Les décisions numériques passent dans le scope protégé. Un protocole lance les deux parcours du CLI sur deux nouveaux enregistrements, scelle les quatre brouillons, puis acquiert les temps manuels. Un essai distinct appelle directement le lecteur de fichier utilisé par Kara avec Strawberry.
