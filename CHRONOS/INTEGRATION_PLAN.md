@@ -19,7 +19,7 @@ Les brouillons standards et Enhanced LRC sont relus avec le véritable parseur d
 
 Un essai audio dans une salle et un test visuel de l’application finale restent à effectuer après accord. [Parseur Kara](../bin/_paroles_lrc.py) · [Lecteur Kara](../bin/paroles-strawberry)
 
-La version installée de Strawberry est 1.2.31. L’inspection du tag officiel montre que le fournisseur LRCLIB exploite les paroles en texte clair et que l’affichage intégré utilise du texte. La prise en charge native d’un fichier Enhanced LRC voisin du morceau n’a pas été établie. L’export confirmé concerne le lecteur Kara associé à Strawberry. [Source Strawberry 1.2.31](https://github.com/strawberrymusicplayer/strawberry/tree/19d8c0b8ce5bae37e73c41b3552d3502217b3175)
+La version installée de Strawberry est 1.2.31. L’inspection du tag officiel montre que le fournisseur LRCLIB exploite les paroles en texte clair et que l’affichage intégré utilise du texte. Sur le binaire installé, deux lectures d’un FLAC synthétique avec un LRC voisin, standard puis Enhanced, ont progressé au-delà des deux repères de 1,02 et 4,04 secondes. Le traçage des ouvertures du processus et de ses enfants compte huit ou neuf ouvertures audio et aucune consultation du chemin du LRC. Le test utilisait un bus privé, Qt hors écran et un puits GStreamer virtuel synchronisé. [Exécution standard](results/native-player-lines.json) · [Exécution Enhanced](results/native-player-words.json). L’export confirmé concerne le lecteur Kara associé à Strawberry. [Source Strawberry 1.2.31](https://github.com/strawberrymusicplayer/strawberry/tree/19d8c0b8ce5bae37e73c41b3552d3502217b3175)
 
 ## Distribution et retour arrière
 

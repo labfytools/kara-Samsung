@@ -10,6 +10,10 @@ case "${1:-help}" in
     python lrc.py examples/format/lines.draft.lrc standard
     python lrc.py examples/format/words.draft.lrc enhanced
     python player_check.py;;
+  native-tests)
+    cc -std=c17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
+      phrase_search.c test_phrase_kernel.c -o private/phrase-kernel-sanitized
+    ASAN_OPTIONS=detect_leaks=1 private/phrase-kernel-sanitized ;;
   first)
     ids=(peyote fire popen confession popfr falling wrong rnb reggaefr rockfr statement)
     ./qualify-audio "${ids[@]}"
@@ -33,9 +37,33 @@ case "${1:-help}" in
   phones) ./manual-phones;;
   hfa) ./hfa-study;;
   sources) ./rank-sources;;
+  clocks)
+    ids=(embers hila crowd seculaire electro duet indieen rapfr country2 pop2fr)
+    ./clock-audio "${ids[@]}"
+    ./retry-resource ./guarded /usr/bin/python -Bu clock_study.py "${ids[@]}"
+    python clock_diagnosis.py "${ids[@]}" ;;
+  separators)
+    ids=(electro duet indieen rapfr country2 pop2fr)
+    ./ft-study "${ids[@]}"
+    for record in "${ids[@]}"; do python ft_score.py "$record";done ;;
+  joins)
+    ids=(peyote falling fire wrong rnb popen statement rockfr reggaefr popfr confession blues metal metalfr indiefr)
+    ./compare-verifiers "${ids[@]}"
+    ./retry-resource ./guarded /usr/bin/python -Bu negative_lines.py "${ids[@]}"
+    python corroboration_study.py sealed
+    ./retry-resource ./guarded /usr/bin/python -Bu corroboration_study.py "${ids[@]}" ;;
+  receipts)
+    python cohort_status.py
+    python evidence.py historical explore resources
+    python resource_summary.py
+    python report_data.py
+    python qualification_report.py
+    python verify_campaign.py
+    python verify_extended.py ;;
+  native-reader) ./native-player-test ;;
   resource-report)
     python evidence.py resources
     python resource_summary.py ;;
-  help) echo 'Usage: ./reproduce {tests|first|presence|free|phrases|sealed|phones|hfa|sources|resource-report}';;
+  help) echo 'Usage: ./reproduce {tests|native-tests|first|presence|free|phrases|sealed|phones|hfa|sources|clocks|separators|joins|receipts|native-reader|resource-report}';;
   *) exit 64;;
 esac

@@ -1,0 +1,66 @@
+#!/bin/bash
+# Run only the installed native player and a synthetic song inside an isolated
+# mount, process and network namespace. Its audio sink and D-Bus are private.
+set -eu
+cd "$(dirname "$0")"
+if [[ ${1:-} == --inside ]];then
+ root="$HOME";mkdir -p "$root/.config/strawberry" /tmp/example /tmp/runtime
+ chmod 700 /tmp/runtime
+ cat >"$root/.config/strawberry/strawberry.conf" <<'EOF'
+[Backend]
+engine=GStreamer
+output=fakeaudiosink
+[Context]
+SongLyricsEnable=true
+SearchLyricsEnable=false
+EOF
+ ffmpeg -nostdin -v error -f lavfi -i sine=frequency=350:duration=25 -metadata title=CHRONOS-Probe /tmp/example/probe.flac
+ cp /specimen.lrc /tmp/example/probe.lrc
+ # Only the player and its children are traced. Fixture preparation and our
+ # MPRIS observation cannot themselves create a sidecar-open event.
+ strace -f -qq -s 240 -e trace=openat,openat2,access,statx,newfstatat -o "$root/trace" \
+   env LD_LIBRARY_PATH=/app/usr/lib XDG_DATA_DIRS=/app/usr/share:/usr/share \
+   /app/usr/bin/strawberry -p -l /tmp/example/probe.flac >"$root/player.log" 2>&1 &
+ tracer=$!
+ opened=0
+ for n in {1..90};do
+   if [[ $opened == 0 ]] && playerctl -p strawberry status >>"$root/mpris.log" 2>&1;then
+     playerctl -p strawberry open file:///tmp/example/probe.flac >>"$root/mpris.log" 2>&1 && opened=1
+     playerctl -p strawberry play >>"$root/mpris.log" 2>&1 || true
+   fi
+   title=$(playerctl -p strawberry metadata xesam:title 2>/dev/null || true)
+   if [[ "$title" == CHRONOS-Probe ]];then
+    playerctl -p strawberry play || true
+    for t in {1..36};do
+      sleep .25
+      playerctl -p strawberry status >"$root/playback" || continue
+      playerctl -p strawberry position >"$root/position" || continue
+      if [[ $(<"$root/playback") == Playing ]] && awk '$1>=4.2 {ok=1} END{exit !ok}' "$root/position"; then break;fi
+    done
+    break
+   fi
+   sleep .25
+ done
+ # The namespace PID boundary confines this signal to the disposable player.
+ pkill -TERM -x strawberry || true
+ wait "$tracer" || true
+ [[ -s "$root/playback" && -s "$root/position" ]]
+ exit
+fi
+test -x "$HOME/Tools/Strawberry/usr/bin/strawberry"
+modes=(lines words)
+if [[ $# == 1 ]];then
+ case "$1" in lines|words) modes=("$1");; *) exit 64;; esac
+fi
+for mode in "${modes[@]}";do
+ dir=$(mktemp -d "$PWD/private/native-player-$mode.XXXXXX")
+ ./retry-resource ./guarded bwrap --unshare-all --die-with-parent --ro-bind /usr /usr --ro-bind /etc /etc \
+  --symlink usr/lib /lib --symlink usr/lib /lib64 --symlink usr/bin /bin --proc /proc --dev /dev \
+  --tmpfs /tmp --tmpfs /run --dir /home --dir "$HOME" --bind "$dir" "$HOME" --ro-bind "$HOME/Tools/Strawberry" /app \
+  --ro-bind "$PWD/native-player-test" /probe --ro-bind "$PWD/examples/format/$mode.draft.lrc" /specimen.lrc \
+  --chdir /tmp --setenv QT_QPA_PLATFORM offscreen --setenv XDG_RUNTIME_DIR /tmp/runtime \
+  --setenv XDG_CONFIG_HOME "$HOME/.config" --setenv XDG_DATA_HOME "$HOME/.local/share" --setenv XDG_CACHE_HOME "$HOME/.cache" \
+  --unsetenv WAYLAND_DISPLAY --unsetenv DISPLAY --unsetenv DBUS_SESSION_BUS_ADDRESS --unsetenv PULSE_SERVER \
+  /usr/bin/dbus-run-session -- /bin/bash /probe --inside
+ python native_player_receipt.py "$mode" "$dir"
+done

@@ -14,6 +14,8 @@ OPENBLAS_NUM_THREADS=1 python candidate.py "/chemin/vers/le morceau.flac" --lyri
 
 Le programme imprime le chemin d’un résultat privé. `draft.json` conserve chaque mot et chaque abstention. `proposals.json` garde les hypothèses forcées pour le diagnostic. Les deux fichiers `*.draft.lrc` contiennent uniquement les lignes complètes soutenues. Un résultat peut donc comporter beaucoup d’hypothèses et très peu de lignes affichables. Le choix d’une langue explicite est préférable pour un titre court ou bilingue. Le parcours phonétique couvre l’anglais et le français. Sans texte, omettre `--lyrics`. Le candidat conserve la transcription libre à réviser et peut écrire de courts fragments LRC quand Turbo, HeartTranscriptor et la localisation phonétique fournissent les indices prévus. Pour tester le second vérificateur avec du texte, utiliser `--method teacher --word-ends vocal`. Les dossiers de résultat sont créés sans toucher au répertoire du fichier musical.
 
+Le CLI accepte un fichier musical de plus de 0,2 seconde et de moins de 10 minutes. Le texte fourni doit être en UTF-8, compter au plus 3 000 mots et 64 000 octets et contenir les retours à la ligne souhaités. Les marqueurs éditoriaux entre crochets et les balises demandent une préparation distincte qui conserve la source. Une durée ou une langue hors domaine donne un manifeste d’abstention. Un texte invalide donne une erreur explicite.
+
 Pour valider un brouillon existant ou suivre un calcul, utiliser les commandes suivantes.
 
 ```bash
@@ -79,3 +81,5 @@ PYTHONPATH=../bin python corroborate.py "$sortie_support" "$sortie_teacher" --mo
 Pour deux propositions de texte différentes évaluées par le même parcours A, `PYTHONPATH=../bin python source_rank.py "$source_1" "$source_2"` retourne les comptes distinctifs et une préférence pour examen quand les preuves suffisent.
 
 Le lecteur d’indices du parcours A vérifie l’empreinte du brouillon, puis décrit chaque mot et les nombres d’observations de référence associées à son type de preuve. Les contrôles artificiels figurent dans une colonne distincte. Pour examiner le résultat localement, utiliser `PYTHONPATH=../bin python confidence_study.py "$sortie_support"`. [Mesures par type de preuve](results/confidence-bands.csv)
+
+Pour rejouer les mesures complémentaires sur les entrées préparées, `./reproduce clocks` compare les deux horloges, `./reproduce separators` compare les séparateurs avec les stems standard du premier parcours et `./reproduce joins` confronte les deux décisions par mot. Une fois toutes les prédictions disponibles, `./consolidate primary`, `./consolidate all` et `./reproduce receipts` régénèrent les tableaux et leurs contrôles. `PYTHONPATH=../bin python cohort_status.py` liste les pistes déjà mesurées dans [l’état des cohortes](results/cohort-status.csv). Un décompte manquant y conserve son statut explicite.
