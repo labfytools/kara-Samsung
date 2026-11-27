@@ -1,0 +1,7 @@
+{
+  "fit":["embers","crowd","seculaire"],"tune":["hila"],"new_validation":["electro","duet","indieen","rapfr","country2","pop2fr"],
+  "baseline":"Huang Demucs with one hop lead, compared with independent Wav2Vec2 392-class Demucs. The two historical rap recordings are explicit regression controls.",
+  "signal":"For each lyric line use the mean over all forced speech phones of exp(expected minus most likely frame-class log probability at the best frame of the phone). No recording or genre labels. A monotone two-state path maximizes local advantage over threshold, with switch cost of one half of a typical line of evidence (0.30), bounds checked across adjacent lines. Abstain from missing proposals.",
+  "thresholds":[0.20,0.30,0.40,0.50,0.60,0.70,0.80,0.85,0.90,0.95,0.98],
+  "selection":"Require at least the original at300 counts on each rap regression and no more than one at300 loss against Huang on each melodic fit and tuning recording. Then maximize total at300 on the two melodic recordings, followed by the sum of at100 on all four. If no threshold qualifies, do not promote. Freeze before scoring the six validation artists. Clock is conditional on correct source text. No presence decisions are derived from forced alignment."
+}

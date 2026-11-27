@@ -1,0 +1,10 @@
+{
+  "fit":["embers","countryfr"], "tune":["hila","jazzfr"],
+  "new_validation":{"electro":["en","The.madpix.project_-_One_Way_Street"],"duet":["en","Tom_Orlando_-_The_One__feat._Tina_G_"],"indieen":["en","Pure_Mids_-_The_Leader"],"rapfr":["fr","Mes_Larmes_-_kobzx2z"],"country2":["fr","l'abandon_-_flo"],"pop2fr":["fr","de_bonne_humeur_-_Le_Nez_Tordu"]},
+  "features":["teacher_mean_logp","teacher_voice_minus_silence","worst_BPE_logp","CTC_mean_margin","CTC_min_margin","log_duration_per_phone","log_interpulse_gap_max","mean_adjacent_teacher_information"],
+  "labels":"Presence. Positives are clean input words; negatives are the deliberately injected/substituted words in all controls. No artist, lexical text, original index, artificial variant or manual time enters a feature.",
+  "fit_rule":"Equal total weight for each artist and each class, clipped features standardized on fit alone, L2 logistic regression with lambda=0.05, 30 deterministic Newton steps, unpenalized intercept. Output is a decision score under artificial class balance.",
+  "thresholds":[0.30,0.35,0.40,0.45,0.50,0.55,0.60,0.65,0.70,0.75,0.80,0.85,0.90,0.95,0.975,0.99],
+  "selection":"At most 5 percent false acceptance on each of the four fit/tune tracks. Among eligible thresholds maximize worst tuning at300 coverage, then total at300, then least false accepts. Promotion requires at least 5 percentage points improvement on worst tuning coverage over the frozen two-threshold verifier. Otherwise report comparator only. Evaluate once on six other predeclared artists, also run the frozen B2 comparator. No changes from holdout evidence.",
+  "clock":"Huang on UMX-HQ, one hop lead. No chronological or textual repairs."
+}

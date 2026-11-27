@@ -14,8 +14,9 @@ def metrics(rows,index,truth,line_starts):
     accepted=sum(v is not None for v in rows)
     signed_starts=[(v['start']-truth[i][0])*1000 for _,v,i in pairs]
     signed_ends=[(v['end']-truth[i][1])*1000 for _,v,i in pairs if math.isfinite(truth[i][1])]
-    lines={i for i in line_starts if math.isfinite(truth[i][0])}
-    line_errors=[abs(v['start']-truth[i][0])*1000 for _,v,i in pairs if i in lines]
+    line_truth=line_starts if isinstance(line_starts,dict) else {i:truth[i][0] for i in line_starts}
+    lines={i for i,t in line_truth.items() if math.isfinite(t)}
+    line_errors=[abs(v['start']-line_truth[i])*1000 for v,i in zip(rows,index) if v and i in lines]
     last=-1;disorder=0
     for v in rows:
         if v:
@@ -24,7 +25,7 @@ def metrics(rows,index,truth,line_starts):
     return dict(total=total,aligned=len(errors),unlocated=total-len(errors),coverage=round(len(errors)/total,4),
                 **{f'at{t}':int((errors<=t+1e-8).sum()) for t in (100,300,500,1000)},
                 median=quant(errors,50),p95=quant(errors,95),end_median=quant(ee,50),end_p95=quant(ee,95),
-                lines=len(lines),line500=int(sum(i in lines and abs(v['start']-truth[i][0])<=.5 for _,v,i in pairs)),
+                lines=len(lines),line500=int(sum(e<=500+1e-8 for e in line_errors)),
                 fake=index.count(None),false_accepted=false,disorder=disorder,
                 input_words=len(rows),input_accepted=accepted,input_refused=len(rows)-accepted,
                 missing_from_text=total-expected_in_input,refused_present=expected_in_input-len(errors),

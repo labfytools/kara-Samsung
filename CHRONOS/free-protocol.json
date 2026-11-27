@@ -1,0 +1,7 @@
+{
+  "source":"No supplied lyrics. Heart and Turbo transcribe the separated recording in 25-second tiles, with no reference prompt. A lexical pair must belong to every optimal ordered match within that tile, both confidences >=0.35 and both clocks within 0.50 s. Their agreement only proposes a word.",
+  "acoustic":"Huang UMX emissions in a local window from 550 ms before the earliest free observation to 1050 ms after the latest. Require mean phone margin >=-4.5 and both ASR clocks within 550 ms of the one-hop-corrected acoustic onset. Resolve overlap by abstention in decoder order. Never infer missing words or timing.",
+  "output":"Consecutive Heart words with consecutive Turbo partners, no more than 1.2 seconds apart, in groups of 2 to 8 words. These are generated display fragments, not original editorial lines. Isolated words stay in the diagnostic.",
+  "evaluation":"No reference text or manual time in generation. Whole annotated orthographic word units compared by Kara normalization. Count maximum ordered one-to-one lexical matches with start error under each tolerance, denominator all manually timed words. Also measure time-independent lexical LCS, emitted words, reference lines exactly reproduced, and nearest signed time errors on unique lexical matches.",
+  "development":["embers","hila"],"independent":["electro","duet","indieen","rapfr","country2","pop2fr"]
+}

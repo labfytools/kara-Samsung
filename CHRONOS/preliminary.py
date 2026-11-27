@@ -7,9 +7,13 @@ from lexical import observed,support
 
 def gold(name):
     manifest=json.load(open('results/corpus.json'))
-    if name not in manifest:manifest=json.load(open('results/second-corpus.json'))
+    for file in ('results/second-corpus.json','results/joint-corpus.json'):
+        if name not in manifest and Path(file).exists():manifest=json.loads(Path(file).read_text())
     case=manifest[name]
     path=Path(case['folder'])
+    from common import sha
+    for file in ('manual.csv','lines.csv'):
+        if sha(path/file)!=case['hashes'][file]:raise ValueError('scoring reference mismatch')
     with (path/'manual.csv').open() as f:
         truth=[(float(r['word_start']),float(r['word_end'])) for r in csv.DictReader(f)]
     lines=(Path('private/inputs')/name/'lyrics.txt').read_text().splitlines()
@@ -17,11 +21,9 @@ def gold(name):
     with (path/'lines.csv').open() as f:
         annotation=list(csv.DictReader(f))
     if len(starts)!=len(annotation):raise ValueError('line identities')
-    for i,row in zip(starts,annotation):
-        a,b=truth[i][0],float(row['start_time'])
-        if not (np.isclose(a,b,atol=.00001,rtol=0) or (np.isnan(a) and np.isnan(b))):
-            raise ValueError('word and line tiers disagree')
-    return truth,starts
+    # Independent line annotations remain authoritative even when the first
+    # word was not annotated or was given a slightly different boundary.
+    return truth,{int(i):float(row['start_time']) for i,row in zip(starts,annotation,strict=True)}
 def sweep():
     rows=[]
     for name in ['embers','hila']:

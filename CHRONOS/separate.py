@@ -1,17 +1,21 @@
 """Extract local htdemucs vocals with context; reduce threads near thermal limit."""
 from pathlib import Path
-import json,subprocess,sys,time,wave
+import hashlib,json,subprocess,sys,time,wave
 import numpy as np
 import torch
 from demucs.apply import apply_model
 from demucs.pretrained import get_model
 from common import sha,atomic
 
-def main(audio,name):
+def main(audio,name,variant="base"):
     target=Path('private/stems')/name
     target.mkdir(parents=True,exist_ok=True)
     digest=sha(audio)
-    version=sha(__file__)
+    if variant not in ('base','ft'):raise ValueError('unknown separation model')
+    weights=Path('private/demucs-ft/04573f0d-f3cf25b2.th') if variant=='ft' else Path.home()/'.cache/torch/hub/checkpoints/955717e8-8726e21a.th'
+    model_sha=sha(weights)
+    if variant=='ft' and model_sha!='f3cf25b222c4eed7cd49dd8b2c9597d50c18bd154090f7b919cfa5f93cf22c49':raise ValueError('FT weight identity')
+    version=hashlib.sha256((sha(__file__)+model_sha).encode()).hexdigest()
     receipt=target/'stem.json'
     out=target/'vocals.wav'
     if receipt.exists() and out.exists():
@@ -23,7 +27,8 @@ def main(audio,name):
     x=torch.from_numpy(np.frombuffer(pcm,dtype='<i2').copy().reshape(-1,2).T).float()/32768
     del pcm
     center=x.mean(0);mu=center.mean();sigma=center.std();del center
-    net=get_model('htdemucs').eval()
+    if not float(sigma)>0:raise ValueError('no varying center signal to separate')
+    net=(get_model('04573f0d',repo=weights.parent) if variant=='ft' else get_model('htdemucs')).eval()
     idx=net.sources.index('vocals'); sr=44100
     sensor=next(p.parent/'temp1_input' for p in Path('/sys/class/hwmon').glob('*/name') if p.read_text().strip()=='k10temp')
     begin=time.monotonic()
@@ -46,4 +51,4 @@ def main(audio,name):
             print('Demucs',name,round(end/sr),round(duration),'s',flush=True)
     (target/'vocals.tmp').replace(out)
     atomic(receipt,dict(identity=[digest,version,sha(out)],seconds=time.monotonic()-begin))
-if __name__=='__main__':main(Path(sys.argv[2]),sys.argv[1])
+if __name__=='__main__':main(Path(sys.argv[2]),sys.argv[1],*sys.argv[3:])

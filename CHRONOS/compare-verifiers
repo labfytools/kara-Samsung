@@ -1,0 +1,23 @@
+#!/bin/bash
+# Reuse the exact untimed inputs and stages of both frozen cohorts.
+set -eu
+cd "$(dirname "$0")"
+export PYTHONPATH="$(realpath ../bin)" OPENBLAS_NUM_THREADS=1
+for id do
+ while [[ ! -f private/multilingual/$id-umx/extra_section.json ]]; do
+   (( $(date +%s) < $(<private/deadline) )) || exit 2
+   sleep 15
+ done
+ lang=$(jq -er --arg id "$id" '.[$id].Language' results/catalogue.json)
+ case "$lang" in en|English) lang=en; ph=en-us;; fr|French) lang=fr;ph=fr-fr;; *) exit 1;; esac
+ if jq -e --arg id "$id" '.[$id].split=="new_validation"' results/second-corpus.json >/dev/null; then
+   dir=$(jq -er --arg id "$id" '.[$id].folder' results/second-corpus.json)
+   ./retry-resource ./run asr.py "$id" "private/umx/$id/vocals.wav" "$lang" turbo
+   ./retry-resource ./run separate.py "$id" "$dir/audio.mp3"
+   ./retry-resource ./run multilingual.py "$id-demucs" "private/stems/$id/vocals.wav" "private/inputs/$id/lyrics.txt" "$ph"
+   ./retry-resource ./guarded /usr/bin/python -Bu evaluate.py "$id"
+ else
+   ./retry-resource ./run teacher.py "$id" heart "$lang" full
+   ./retry-resource ./guarded /usr/bin/python -Bu verifier_study.py "$id"
+ fi
+done

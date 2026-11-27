@@ -22,6 +22,10 @@ class Tests(unittest.TestCase):
             self.assertIn('[ar:Artiste]',text)
             self.assertEqual(validate(text,True),[(.1,'Ma voix')])
 
+    def test_line_gold_is_independent_of_missing_word_gold(self):
+        result=metrics([dict(start=2.,end=2.2),None],[0,1],[(float('nan'),float('nan')),(3.,3.1)],{0:2.1})
+        self.assertEqual((1,0,1,1),(result['total'],result['aligned'],result['lines'],result['line500']))
+
     def test_skip_empty_phrase(self):
         rows=[[(0,1,8),(3,4,0),(5,6,0)],[],[(4,5,9),(8,9,0),(9,10,0)]]
         self.assertEqual(chain(rows,0),[(0,1),None,(4,5)])

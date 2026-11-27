@@ -23,7 +23,7 @@ def run(n):
         if not all(block):continue
         stamp,parsed=plain[k];k+=1
         if parsed!=line:raise ValueError('text fidelity')
-        words+=len(block);hits+=int(abs(stamp-truth[ref][0])<=.5)
+        words+=len(block);hits+=int(abs(stamp-starts[ref])<=.5)
     if k!=len(plain):raise ValueError('round trip count')
     return dict(case=n,reference_lines=len(lines),exported_lines=k,exported_lines_at500=hits,exported_words=words,private_directory=str(path))
 if __name__=='__main__':

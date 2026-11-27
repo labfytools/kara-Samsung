@@ -1,0 +1,18 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export PYTHONPATH="$(realpath ../bin)" OPENBLAS_NUM_THREADS=1
+for id do
+ dir=$(jq -ers --arg id "$id" 'map(.[$id])|map(select(.!=null))|first.folder' results/{corpus,second-corpus,joint-corpus}.json)
+ lang=$(jq -rs --arg id "$id" 'map(.[$id])|map(select(.!=null))|first.language // ""' results/{corpus,second-corpus,joint-corpus}.json)
+ [[ "$id" == seculaire ]] && lang=fr
+ ph=en-us; [[ "$lang" == fr ]] && ph=fr-fr
+ if [[ ! -f private/stems/$id/vocals.wav ]]; then
+    ./retry-resource ./run separate.py "$id" "$dir/audio.mp3"
+ fi
+ if [[ ! -f private/multilingual/$id-demucs/clean.json ]]; then
+    ./retry-resource ./run multilingual.py "$id-demucs" "private/stems/$id/vocals.wav" "private/inputs/$id/lyrics.txt" "$ph" clean
+ fi
+ ./retry-resource ./guarded ../../kara-Samsung/.runtime/omega-ii/ctc/venv/bin/python -Bu phonetic.py "$id-demucs" "private/stems/$id/vocals.wav"
+ ./retry-resource ./run speech_clock.py "$id-demucs" "private/inputs/$id/lyrics.txt" "$ph"
+done

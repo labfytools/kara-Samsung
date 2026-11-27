@@ -1,0 +1,16 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+for id do
+  while [[ ! -f private/umx/$id/stem.json ]]; do (( $(date +%s) < $(<private/deadline) )) || exit 2; sleep 20;done
+  lang=$(jq -rs --arg id "$id" 'map(.[$id])|map(select(.!=null))|first.language // "en"' results/{corpus,joint-corpus}.json)
+  [[ "$id" == seculaire ]] && lang=fr
+  ph=en-us; [[ "$lang" == fr ]] && ph=fr-fr
+  voice="private/umx/$id/vocals.wav"
+  for engine in turbo heart;do
+    if [[ ! -f private/asr/$id-$engine.json ]] || ! jq -e .complete "private/asr/$id-$engine.json" >/dev/null;then
+      ./retry-resource ./run asr.py "$id" "$voice" "$lang" "$engine"
+    fi
+  done
+  ./retry-resource ./run free_path.py "$id" "$ph" "$voice"
+done

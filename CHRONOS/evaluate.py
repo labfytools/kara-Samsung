@@ -30,7 +30,9 @@ def line_shape(original,words,index):
 
 def record(name):
     external=name.startswith('musdb')
-    cfg=json.loads(Path('results/external.json' if external else 'results/corpus.json').read_text())[name]
+    manifest=json.loads(Path('results/external.json' if external else 'results/corpus.json').read_text())
+    if name not in manifest and not external:manifest=json.loads(Path('results/second-corpus.json').read_text())
+    cfg=manifest[name]
     filename=cfg.get('audio_file','audio.mp3')
     source=Path(cfg['folder'])/filename
     if sha(source)!=cfg['hashes'][filename]:raise ValueError('recording changed')

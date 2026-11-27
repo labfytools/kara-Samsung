@@ -31,3 +31,7 @@ Le protocole sélectionne les seuils sur quatre artistes de développement et de
 ## Diagnostics de reconnaissance et de montage
 
 Le dépouillement compare les mots libres de quatre décodeurs et les contrôles étrangers. L’audit F16 vérifie les coefficients de HeartTranscriptor contre le SafeTensors. Les transformations de vitesse et de durée ainsi que les deux éditions de No Sympathy possèdent des comptes séparés.
+
+## Comparaison sur six artistes supplémentaires
+
+Les émissions chantées, le décodeur conditionné et le modèle phonétique de parole peuvent être comparés sur un troisième groupe fixé par identité d’enregistrement. Les essais incluent les paroles absentes en entrée, le choix local d’une horloge et la piste de voix spécialisée de HTDemucs-FT. Les règles de promotion sont explicites. L’évaluation compte les lignes par leur annotation propre.

@@ -1,0 +1,10 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+for id do
+  dir=$(jq -ers --arg id "$id" 'map(.[$id])|map(select(.!=null))|first.folder' results/{corpus,second-corpus,joint-corpus}.json)
+  lang=$(jq -rs --arg id "$id" 'map(.[$id])|map(select(.!=null))|first.language // "en"' results/{corpus,second-corpus,joint-corpus}.json)
+  ph=en-us; [[ $lang == fr ]] && ph=fr-fr
+  ./retry-resource ./run separate.py "$id-ft" "$dir/audio.mp3" ft
+  ./retry-resource ./run multilingual.py "$id-ft" "private/stems/$id-ft/vocals.wav" "private/inputs/$id/lyrics.txt" "$ph" clean
+done

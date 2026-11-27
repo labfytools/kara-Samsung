@@ -15,7 +15,11 @@ def decisions(rows,checks,logp,information):
     return [corrected(row) if p and p['logp']>=logp and p['information']>=information else None for row,p in zip(rows,checks,strict=True)]
 
 def inputs(name):
-    score=json.loads(Path('private/teacher',name+'-heart','full.json').read_text())['rows']
+    receipt=json.loads(Path('private/teacher',name+'-heart','full.json').read_text());score=receipt['rows']
+    source=Path('private/multilingual')/(name+'-umx')
+    stem=json.loads((Path('private/umx')/name/'stem.json').read_text())['identity']
+    if stem[-1]!=receipt['key'][0] or [sha(source/(k+'.json')) for k in sorted(score)]!=receipt['key'][5:]:
+        raise ValueError('verifier recording or text variant changed')
     data={}
     for key,v in score.items():
         d=json.loads(Path('private/multilingual',name+'-umx',key+'.json').read_text())
