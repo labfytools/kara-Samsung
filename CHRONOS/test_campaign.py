@@ -56,3 +56,12 @@ class ResultPublicationTests(unittest.TestCase):
             ref=json.loads((root/'results/shared.json').read_text())
             with (root/'results/shared.csv').open() as f:written=list(csv.DictReader(f))
             self.assertEqual([(v['writer'],v['row']) for v in ref],[(v['writer'],int(v['row'])) for v in written])
+
+class EvidenceLabelTests(unittest.TestCase):
+    def test_two_independent_flags_and_missing_observation(self):
+        from confidence_study import evidence_label
+        self.assertEqual(evidence_label(None), 'sans proposition')
+        for lexical, acoustic, label in [(False, False, 'aucun'), (False, True, 'phonétique'),
+                                         (True, False, 'transcription'), (True, True, 'transcription et phonétique')]:
+            with self.subTest(lexical=lexical, acoustic=acoustic):
+                self.assertEqual(evidence_label(dict(lexical=lexical, acoustic=acoustic)), label)

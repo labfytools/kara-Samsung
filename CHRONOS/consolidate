@@ -10,6 +10,7 @@ case "$1" in
   primary)
     python evaluate.py "${old[@]}" "${A[@]}" "${B[@]}" musdb1 musdb2
     python export-evidence.py "${old[@]}" "${A[@]}" "${B[@]}"
+    python confidence_study.py
     python aggregate.py
     python alignment_effects.py diagnose "${old[@]}" "${A[@]}" "${B[@]}"
     python alignment_effects.py propagation "${A[@]}"

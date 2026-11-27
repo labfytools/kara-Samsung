@@ -77,3 +77,5 @@ PYTHONPATH=../bin python corroborate.py "$sortie_support" "$sortie_teacher" --mo
 ```
 
 Pour deux propositions de texte différentes évaluées par le même parcours A, `PYTHONPATH=../bin python source_rank.py "$source_1" "$source_2"` retourne les comptes distinctifs et une préférence pour examen quand les preuves suffisent.
+
+Le lecteur d’indices du parcours A vérifie l’empreinte du brouillon, puis décrit chaque mot et les nombres d’observations de référence associées à son type de preuve. Les contrôles artificiels figurent dans une colonne distincte. Pour examiner le résultat localement, utiliser `PYTHONPATH=../bin python confidence_study.py "$sortie_support"`. [Mesures par type de preuve](results/confidence-bands.csv)

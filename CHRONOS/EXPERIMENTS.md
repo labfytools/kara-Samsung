@@ -90,3 +90,5 @@ Ces séparations portent sur nos réglages locaux. Jamendo et MUSDB sont aussi d
 ### Comparaison des textes concurrents
 
 `./rank-sources` teste la préférence par formes propres sur onze enregistrements, onze altérations par enregistrement et une chanson étrangère de la même langue. Cette étude rétrospective exige une preuve positive sur les passages distinctifs et peut s’abstenir même lorsqu’un des textes est effectivement meilleur. Les comptes de choix corrects, fausses préférences et abstentions utilisent toutes les paires du contrôle. [Règle](source-rank-design.json)
+
+Le dépouillement des indices A utilise les deux indicateurs déjà présents dans la politique figée. Pour chaque enregistrement et chaque combinaison, il compte les mots réels bien localisés à ±300 et ±500 ms ainsi que les mots introduits qui ont reçu cette combinaison. Le nombre de faux mots par variante est fixé par construction. Il ne représente pas leur fréquence dans une bibliothèque. Cette analyse descriptive a été ajoutée après les premiers résultats du groupe A. [Observations par piste](results/confidence-observations.csv)

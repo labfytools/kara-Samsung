@@ -59,3 +59,5 @@ Un diagnostic sur deux interprétations de NUS-48E compare les temps phonétique
 ## Consolidation des preuves par enregistrement
 
 Le banc relit les brouillons exportés avec le parseur Kara, distingue les méthodes et les cohortes, puis vérifie les dénominateurs de chaque contrôle. Les résumés conservent les comptages par titre, langue et genre, ainsi que les temps CPU et Vulkan observés. L’historique Qwen est relié aux reçus de configuration et aux empreintes des poids.
+
+Les brouillons A disposent d’une lecture par type de preuve avec les observations de développement correspondantes. Les mots réels et les introductions artificielles conservent leurs propres dénominateurs.
