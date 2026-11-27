@@ -99,13 +99,8 @@ def record(name):
             neighbor_correct=sum(i in neighbors and r is not None and abs(r['start']-truth[i][0])<=.30 for r,i in zip(rows,index) if i is not None)
             records.append(dict(case=name,split=cfg['split'],control=case,method=mode,**m,
               neighbor_total=neighbor_total,neighbor_at300=neighbor_correct,correctly_rejected=m['fake']-m['false_accepted']))
-    folder=Path('results/qualification');folder.mkdir(exist_ok=True)
-    atomic(folder/(name+'.json'),records)
-    out=folder/(name+'.csv')
-    with out.with_suffix('.tmp').open('w') as stream:
-        writer=csv.DictWriter(stream,fieldnames=records[0],lineterminator='\n')
-        writer.writeheader();writer.writerows(records)
-    out.with_suffix('.tmp').replace(out)
+    from evidence import write_table
+    write_table(name,records,family='qualification')
     return [v for v in records if v['control']=='clean' and v['method']=='supported'][0]
 if __name__=='__main__':
     for n in sys.argv[1:]:

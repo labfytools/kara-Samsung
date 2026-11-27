@@ -5,15 +5,19 @@ from common import atomic,sha
 from score import metrics
 from preliminary import gold
 
-def write_table(name,rows):
+def write_table(name,rows,family=None):
     if not rows:raise ValueError('empty '+name)
     folder=Path('results');locks=Path('private/table-locks');locks.mkdir(exist_ok=True)
     if Path(name).name!=name:raise ValueError('table name must be local')
+    if family not in (None,'qualification','verifier'):raise ValueError('unknown results family')
+    if family:
+        folder=folder/family;folder.mkdir(exist_ok=True)
+    key=name if not family else family+'--'+name
     dest=folder/(name+'.csv')
     # Publishers serialize by table. An observer that sees the new JSON
     # receipt can already read the corresponding durable CSV. A killed writer
     # leaves the previous JSON canonical and a replay reconstructs the CSV.
-    with (locks/(name+'.lock')).open('a') as lock:
+    with (locks/(key+'.lock')).open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         with tempfile.NamedTemporaryFile(mode='w',dir=folder,prefix='.'+name+'.',newline='',delete=False) as stream:
             tmp=Path(stream.name)
