@@ -23,3 +23,7 @@ Un prototype C17 calcule, sur Vulkan, la probabilité des mots dans leur context
 ## Reprise et sorties exploitables
 
 Le candidat conserve un résultat immuable par identité de contenu et d’implémentation, reprend les étapes après un report matériel et garde les textes d’origine. Le lecteur valide le LRC avec métadonnées. Le dépouillement mesure aussi les lignes complètes effectivement exportables, les omissions de texte et les refus de mots présents. Le tableau de suivi est lisible avec Kitty.
+
+## Probabilités conditionnelles et masquage
+
+Le protocole sélectionne les seuils sur quatre artistes de développement et de réglage, avant dépouillement des quatre artistes supplémentaires. Le masquage temporel possède sa propre règle de promotion préenregistrée.
