@@ -13,6 +13,9 @@ def retrieve(grid,labels,words):
     scores=np.empty(len(grid),dtype='f');begins=np.empty(len(grid),dtype='i')
     rc=run(grid,len(grid),grid.shape[1],np.asarray(labels,dtype='i'),len(labels),min(2000,int((8+1.4*words)/(768/22050))),scores,begins)
     if rc:raise ValueError('phrase kernel status '+str(rc))
+    return distinct(scores,begins)
+
+def distinct(scores,begins):
     selected=[]
     for b in np.argsort(-scores,kind='stable'):
         if not np.isfinite(scores[b]):break
@@ -41,7 +44,7 @@ def path(candidates,lengths,cut):
     while index>=0:index,i,a,b,s=nodes[index];out[i]=(a,b,s)
     return out
 
-def run(n,lang):
+def run(n,lang,search=retrieve,root='private/phrase-paths',controls=None):
     from multilingual import ROOT,verify,phonemizer,decode,emissions,HOP
     from evaluate import line_shape
     verify();sys.path.insert(0,str(ROOT.resolve()))
@@ -61,9 +64,10 @@ def run(n,lang):
     grid=np.ascontiguousarray(lp-lp.max(axis=1,keepdims=True))
     grid[:,71]=np.maximum(grid[:,69],grid[:,71])
     original=[x.split() for x in (Path('private/inputs')/n/'lyrics.txt').read_text().splitlines()]
-    dest=Path('private/phrase-paths')/n;dest.mkdir(parents=True,exist_ok=True)
+    dest=Path(root)/n;dest.mkdir(parents=True,exist_ok=True)
     lookup={};local={}
     for file in sorted(folder.glob('*.json')):
+        if controls is not None and file.stem not in controls:continue
         d=json.loads(file.read_text());lines=line_shape(original,d['words'],d['index'])
         candidates=[];lengths=[]
         for line in lines:
@@ -75,7 +79,7 @@ def run(n,lang):
                     if phones:
                         if labels:labels.append(69)
                         labels.extend(i for p,i in phones)
-                lookup[key]=(retrieve(grid,labels,len(line)),len(labels))
+                lookup[key]=(search(grid,labels,len(line)),len(labels))
             options,length=lookup[key];candidates.append(options);lengths.append(length)
         variants={}
         for cut in plan['thresholds']:

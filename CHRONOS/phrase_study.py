@@ -7,8 +7,8 @@ from score import metrics
 from verifier_study import corrected
 from evidence import write_table
 
-def evaluate(n,thresholds,full=False):
-    folder=Path('private/phrase-paths')/n;truth,lines=gold(n);out=[]
+def evaluate(n,thresholds,full=False,root='private/phrase-paths'):
+    folder=Path(root)/n;truth,lines=gold(n);out=[]
     for file in sorted(folder.glob('*.json')):
         d=json.loads(file.read_text())
         if d['design']!=sha('phrase-design.json'):raise ValueError('phrase policy')

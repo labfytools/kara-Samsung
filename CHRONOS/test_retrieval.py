@@ -30,4 +30,18 @@ class RetrievalTests(unittest.TestCase):
                anchors=[[3.,4.,.8,.2],[12.,13.,.8,.2]])
         self.assertIsNone(transfer(1.,m));self.assertIsNone(transfer(7.5,m))
         self.assertEqual(transfer(12.,m),13.)
+class ExactCtcTests(unittest.TestCase):
+    def test_each_terminal_score_matches_its_exact_admissible_window(self):
+        import numpy as np
+        from phrase_exact import exact
+        from phrase_limit_check import kernel
+        calc=kernel();random=np.random.default_rng(20261127)
+        for limit in (1,3,6,14):
+            features=-random.random((43,72),dtype=np.float32)
+            labels=np.array([1,2,2],dtype=np.int32)
+            actual,starts=exact(features,labels,limit,calc,7)
+            expected=[calc(features[max(0,t-limit+1):t+1],labels,limit)[-1] for t in range(len(features))]
+            np.testing.assert_array_equal(actual,expected)
+            self.assertTrue(all(t-s+1<=limit for t,s in enumerate(starts) if np.isfinite(actual[t])))
+
 if __name__=='__main__':unittest.main()

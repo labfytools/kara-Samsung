@@ -71,3 +71,5 @@ La vérification conditionnelle dispose de résultats complets sur quatre artist
 Les quatre prédictions sur les textes officiels de Songwriterz et LAW’ ont été scellées avant le téléchargement des annotations de mots et de lignes. Le banc relit les fichiers du CLI, vérifie les empreintes des quatre résultats, et mesure leurs lignes complètes et leur coût protégé.
 
 Après le scellement, le lecteur de texte du phonémiseur a été harmonisé avec celui du CLI pour les fichiers UTF-8 avec marque initiale. Le validateur de LRC comprend les deux séparateurs de fraction du lecteur Kara et signale les fichiers physiques dépourvus de ligne synchronisée.
+
+Le banc de recherche de phrases dispose d’un chemin exact sous contrainte de durée et d’un contrôle de chaque score terminal contre la recomposition exhaustive. Le treillis rapide d’origine reste disponible pour comparer les mesures.
