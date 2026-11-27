@@ -135,7 +135,11 @@ def score(name):
     if not name.startswith('nus-'):
         huang=json.loads((Path('private/multilingual')/(name+'-umx')/'clean.json').read_text())
         tiers['huang']=[corrected(r) for r in huang['rows']]
-    measure=[dict(case=name,method=k,known_input_units=pred['known_units'],inference_decode_s=round(pred['seconds'],2),
+    # The shared HFA pass supplies its two decoder tiers. Huang is a cached
+    # comparator and has a separate timing receipt and phone inventory.
+    measure=[dict(case=name,method=k,known_input_units=pred['known_units'] if k!='huang' else None,
+                  inference_decode_s=round(pred['seconds'],2) if k!='huang' else None,
+                  prediction_implementation=pred['signature'][3] if k!='huang' else None,
                   **metrics(rows,list(range(len(rows))),truth,lines)) for k,rows in tiers.items()]
     write_table('hfa-'+name,measure);return measure
 
