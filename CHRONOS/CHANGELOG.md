@@ -65,3 +65,5 @@ Les brouillons A disposent d’une lecture par type de preuve avec les observati
 Le diagnostic NUS a mesuré les deux voix sur leurs frontières phonétiques manuelles. Les tableaux de la tête HuBERT rattachent le coût du passage commun à ses deux décodages et laissent le coût du comparateur Huang dans son propre reçu.
 
 Le contrôle des faux refrains restitue leurs retours à la ligne avant le choix de l’horloge. Il compte ensuite les lignes artificielles arrivées jusqu’aux deux formats LRC.
+
+La vérification conditionnelle dispose de résultats complets sur quatre artistes et d’un transfert sur six autres. Les tableaux conservent les douze textes de chaque essai, dont onze contrôles, et les refus au dénominateur.
