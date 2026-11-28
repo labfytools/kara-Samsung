@@ -850,15 +850,73 @@ class SourceTests(Fixture):
         self.assertEqual(client.find("Titre", "Artiste, Invité", "Album", 10, "Artiste"), "Paroles entendues")
         self.assertEqual(client.get.call_args.kwargs["artist_name"], "Artiste, Invité")
 
+    def test_lrclib_searches_title_spellings_within_the_edition_first(self):
+        engine = lyrics_engine()
+        for title, spelling in (("Four Hundred Years", "400 years"), ("400 Years", "four hundred years")):
+            with self.subTest(title=title):
+                client = engine.LrcLib()
+                client.strict = True
+                record = dict(trackName=spelling, artistName="Artiste", albumName="Album",
+                              duration=153, syncedLyrics="[00:01.000]Ligne synchronisée")
+                other = dict(record, albumName="Autre album", syncedLyrics="[00:02.000]Autre version")
+                def response(endpoint, **query):
+                    if endpoint != "search":
+                        return None
+                    self.assertEqual(query["artist_name"], "Artiste")
+                    self.assertEqual(query["album_name"], "Album")
+                    return [other, record] if query["track_name"] == spelling else [other]
+                client.get = Mock(side_effect=response)
+                self.assertEqual(client.find(title, "Artiste", "Album", 153, "Artiste", synced=True),
+                                 record["syncedLyrics"])
+                self.assertEqual(client.get.call_count, 3)
+
+    def test_lrclib_spelling_keeps_recording_identity(self):
+        engine = lyrics_engine()
+        title = "Keep On Moving (Live in Paris)"
+        record = dict(trackName="Keep On Movin’ (Live in Paris)", artistName="Artiste",
+                      albumName="Album", duration=180)
+        signature = title, "Artiste", "Album", 180, "Artiste"
+        self.assertIsNotNone(engine.recording_score(record, *signature, title_variants=True))
+        for change in ({"albumName": "Compilation"}, {"albumName": "Album (Remastered)"},
+                       {"artistName": "Homonyme"}, {"duration": 184},
+                       {"trackName": "Keep On Movin’ (Live in London)"},
+                       {"trackName": "Keep On Movin’ (Live in Paris) (Remastered)"}):
+            with self.subTest(change=change):
+                self.assertIsNone(engine.recording_score(record | change, *signature, title_variants=True))
+
+        client = engine.LrcLib()
+        client.get = Mock(side_effect=lambda endpoint, **_: None if endpoint == "get" else [])
+        self.assertIsNone(client.find("Soul Rebel", "Bob Marley", "Album", 226, "Bob Marley", synced=True))
+        queries = [call.kwargs for call in client.get.call_args_list if call.args == ("search",)]
+        self.assertEqual([query.get("album_name") for query in queries], ["Album", None])
+        self.assertTrue(all(query["track_name"] == "Soul Rebel" for query in queries))
+
+        client.strict = True
+        first = dict(record, syncedLyrics="[00:01.000]Première version")
+        second = dict(record, syncedLyrics="[00:02.000]Autre minutage")
+        client.get = Mock(side_effect=lambda endpoint, **_: None if endpoint == "get" else [first, second])
+        with self.assertRaises(engine.AmbiguousLyrics):
+            client.find(*signature, synced=True)
+
+    def test_lrclib_rechecks_old_absences_and_preserves_verified_cache(self):
+        from _parole_lyrics_lookup import cached, remember
+
+        remember(self.index, "fixture", None)
+        self.assertEqual(cached(self.index, "fixture", absence_version=3), (False, None))
+        remember(self.index, "fixture", None, absence_version=3)
+        self.assertEqual(cached(self.index, "fixture", absence_version=3), (True, None))
+        remember(self.index, "fixture", "Texte vérifié")
+        self.assertEqual(cached(self.index, "fixture", absence_version=3), (True, "Texte vérifié"))
+
     def test_lrclib_reports_other_edition_only_after_other_evidence_matches(self):
         engine = lyrics_engine()
         client = engine.LrcLib()
         record = dict(trackName="Titre", artistName="Artiste", albumName="Anthologie",
                       duration=12, syncedLyrics="[00:01.000]Paroles entendues")
-        client.get = Mock(side_effect=(None, [record]))
+        client.get = Mock(side_effect=lambda endpoint, **_: None if endpoint == "get" else [record])
         self.assertIsNone(client.find("Titre", "Artiste", "Album", 12, "Artiste", synced=True))
         self.assertTrue(client.edition_candidate)
-        client.get = Mock(side_effect=(None, [dict(record, duration=22)]))
+        client.get = Mock(side_effect=lambda endpoint, **_: None if endpoint == "get" else [dict(record, duration=22)])
         self.assertIsNone(client.find("Titre", "Artiste", "Album", 12, "Artiste", synced=True))
         self.assertFalse(client.edition_candidate)
 

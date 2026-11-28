@@ -155,13 +155,17 @@ def cache_identity(provider, signature, synced, local_text, strict, configuratio
     return encoded_key(provider, signature, synced, encoded_key(local_text) if synced else "", strict, configuration)
 
 
-def cached(index, identity):
+def cached(index, identity, *, absence_version=None):
     try:
         with index.db(wait=.2) as db:
             row = db.execute("SELECT checked,state,value FROM reviews WHERE kind=? AND subject=?",
                              (CACHE_KIND, identity)).fetchone()
         if row and time() - row["checked"] < (MAX_ABSENCE_AGE if row["state"] == "absent" else MAX_AGE):
             value = json.loads(row["value"])
+            # A discovery revision invalidates only absences. Previously
+            # verified lyrics remain available during provider outages.
+            if row["state"] == "absent" and absence_version is not None:
+                return value == {"search_version": absence_version}, None
             if value is None or isinstance(value, str):
                 return True, value
     except (sqlite3.Error, ValueError):
@@ -169,11 +173,12 @@ def cached(index, identity):
     return False, None
 
 
-def remember(index, identity, value):
+def remember(index, identity, value, *, absence_version=None):
+    data = {"search_version": absence_version} if value is None and absence_version is not None else value
     try:
         with index.db(wait=.2) as db:
             db.execute("INSERT OR REPLACE INTO reviews VALUES(?,?,?,?,?)",
-                       (CACHE_KIND, identity, "absent" if value is None else "verified", time(), document(value)))
+                       (CACHE_KIND, identity, "absent" if value is None else "verified", time(), document(data)))
     except sqlite3.Error:
         pass
 
