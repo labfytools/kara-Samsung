@@ -280,7 +280,7 @@ class ParoleView:
         main.append(actions)
         panel = box(spacing=4, css_classes=["maintenance-console"])
         self.lrc_summary = Gtk.Label(xalign=0, wrap=True, css_classes=["muted"])
-        self.update_lrc_summary()
+        self.update_lrc_summary(controller.album_import.imports_snapshot[1].get("downloads", 0))
         panel.append(self.lrc_summary)
         self.journal_view = JournalView(maintenance.journal)
         panel.append(self.journal_view)
@@ -591,16 +591,20 @@ class ParoleView:
             self.import_state = state
             if any(state):
                 self.maintenance.journal.emit("DOWNLOAD", f"{state[0]} lot(s) actif(s) · {state[1]} en attente · {state[2]} avec échec")
-        self.update_lrc_summary()
+        self.update_lrc_summary(summary.get("downloads", 0))
         self.journal_view.update()
         self.request_library()
         if self.night_summary is not None and self.night_summary.get_mapped():
             self.request_night_summary()
 
-    def update_lrc_summary(self):
+    def update_lrc_summary(self, audio_downloads):
         count, sources = self.maintenance.lrc_session_summary()
         ending = "s" if count != 1 else ""
-        label = f"Dernière session · {count} LRC téléchargé{ending}\nSources · {', '.join(sources) or 'Aucune'}"
+        searches = self.maintenance.lrc_search_count()
+        lrc = "recherche" if searches == 1 else "recherches"
+        audio = "piste" if audio_downloads == 1 else "pistes"
+        label = (f"Dernière session · {count} LRC téléchargé{ending}\nSources · {', '.join(sources) or 'Aucune'}\n"
+                 f"En cours · {searches} {lrc} LRC · {audio_downloads} {audio} audio en réception")
         if label != self.lrc_summary.get_text():
             self.lrc_summary.set_text(label)
 

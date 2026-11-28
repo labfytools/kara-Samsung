@@ -169,6 +169,7 @@ class Maintenance:
         self.import_enrichment_active = {}
         self.import_activity = (0, 0)
         self.next_enrichment_delivery = 0.
+        self.lrc_searches = 0
         self.lrc_downloads = Counter()
         self.import_lyrics_live = {}
         self.import_lyrics_automatic = True
@@ -725,6 +726,10 @@ class Maintenance:
         with self.lock:
             return sum(self.lrc_downloads.values()), tuple(sorted(self.lrc_downloads))
 
+    def lrc_search_count(self):
+        with self.lock:
+            return self.lrc_searches + self.import_activity[1]
+
     def do_song(self, task, result):
         identity, kind = task["subject"], task["kind"]
         song = self.index.song(identity)
@@ -822,8 +827,19 @@ class Maintenance:
             command.append("--original-lrc")
         elif local_reference_only:
             command.append("--local-reference-only")
-        code, data = self.output(command,
-                                 timeout=220 if kind == "source" else settings["network_timeout"], stop=stop)
+        lrc = kind in ("lrc", WORD_LRC) and "--local-reference-only" not in command
+        if lrc:
+            # Each engine releases its count on exit, even if other searches
+            # in the batch are still running or this one was interrupted.
+            with self.lock:
+                self.lrc_searches += 1
+        try:
+            code, data = self.output(command,
+                                     timeout=220 if kind == "source" else settings["network_timeout"], stop=stop)
+        finally:
+            if lrc:
+                with self.lock:
+                    self.lrc_searches -= 1
         if code:
             raise ValueError("Moteur réseau arrêté")
         return json.loads(data)
@@ -953,7 +969,8 @@ class Maintenance:
         paths = enrichment_paths(self.index, kind, subject)
         def update(event):
             if event.get("event") == "activity":
-                self.import_activity = event["lyrics"], event["lrc"]
+                with self.lock:
+                    self.import_activity = event["lyrics"], event["lrc"]
             elif event.get("event") == "lrc-published":
                 self.record_lrc_download(event["source"])
             elif event.get("event") in ("track-start", "track-result"):
@@ -968,7 +985,8 @@ class Maintenance:
                                      extra_env={"KARA_ENRICHMENT_EVENTS": "1"}, stop=stop, import_owner=owner)
         finally:
             if kind == IMPORT_LYRICS:
-                self.import_activity = (0, 0)
+                with self.lock:
+                    self.import_activity = (0, 0)
         value = json.loads(data.splitlines()[-1]) if not code else {"state": "temporary"}
         if kind == IMPORT_LYRICS and paths:
             if "tracks_seconds" in value:

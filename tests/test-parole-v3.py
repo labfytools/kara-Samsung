@@ -415,6 +415,32 @@ class InventoryTests(Fixture):
 
 
 class QueueTests(Fixture):
+    def test_lrc_activity_clears_when_worker_is_interrupted(self):
+        owner = Maintenance(self.root, None, state=self.base / "state")
+        self.addCleanup(owner.close)
+        settings = owner.index.settings()
+        task = {"kind": "lrc", "subject": "fixture"}
+        owner.import_activity = (3, 2)
+        self.assertEqual(owner.lrc_search_count(), 2)
+
+        def interrupted(*args, **kwargs):
+            self.assertEqual(owner.lrc_search_count(), 3)
+            raise Interrupted
+
+        with patch.object(owner, "output", side_effect=interrupted):
+            for kind in ("lrc", "lrc_words"):
+                with self.subTest(kind=kind), self.assertRaises(Interrupted):
+                    owner.network_output({**task, "kind": kind}, settings)
+                self.assertEqual(owner.lrc_search_count(), 2)
+
+        def local(*args, **kwargs):
+            self.assertEqual(owner.lrc_search_count(), 2)
+            return 0, b'{"state":"local_miss"}'
+
+        with patch.object(owner, "output", side_effect=local):
+            owner.network_output(task, settings, local_reference_only=True)
+        self.assertEqual(owner.lrc_search_count(), 2)
+
     def test_session_lrc_summary_counts_only_published_external_references(self):
         from _parole_import_enrichment import schedule
         from _parole_work import import_enrichment, lookup_song
@@ -1436,14 +1462,23 @@ class GtkTests(Fixture):
                   f"mise à jour GTK: {views.metrics['gtk_library_update']*1000:.2f} ms")
         window.maintenance.journal.emit("SCAN", "Fixture")
         view.refresh_state()
-        self.assertEqual(view.lrc_summary.get_text(), "Dernière session · 0 LRC téléchargés\nSources · Aucune")
+        idle = "\nEn cours · 0 recherches LRC · 0 pistes audio en réception"
+        self.assertEqual(view.lrc_summary.get_text(), "Dernière session · 0 LRC téléchargés\nSources · Aucune" + idle)
         window.maintenance.record_lrc_download("LRCLIB")
         view.refresh_state()
-        self.assertEqual(view.lrc_summary.get_text(), "Dernière session · 1 LRC téléchargé\nSources · LRCLIB")
+        self.assertEqual(view.lrc_summary.get_text(), "Dernière session · 1 LRC téléchargé\nSources · LRCLIB" + idle)
         window.maintenance.record_lrc_download("LRCLIB")
         window.maintenance.record_lrc_download("Unison")
         view.refresh_state()
-        self.assertEqual(view.lrc_summary.get_text(), "Dernière session · 3 LRC téléchargés\nSources · LRCLIB, Unison")
+        self.assertEqual(view.lrc_summary.get_text(), "Dernière session · 3 LRC téléchargés\nSources · LRCLIB, Unison" + idle)
+        rows, summary = window.album_import.imports_snapshot
+        with patch.object(window.album_import, "imports_snapshot", (rows, {**summary, "downloads": 2})), \
+                patch.object(window.maintenance, "lrc_search_count", return_value=1):
+            view.refresh_state()
+            self.assertEqual(view.lrc_summary.get_text().splitlines()[-1],
+                             "En cours · 1 recherche LRC · 2 pistes audio en réception")
+        view.refresh_state()
+        self.assertTrue(view.lrc_summary.get_text().endswith(idle))
         panel = view.root.get_last_child().get_end_child()
         self.assertIs(panel.get_first_child(), view.lrc_summary)
         self.assertIs(view.lrc_summary.get_next_sibling(), view.journal_view)
