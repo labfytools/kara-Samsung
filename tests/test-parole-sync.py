@@ -283,18 +283,14 @@ class SyncTests(unittest.TestCase):
             self.assertEqual((phone / paused).read_bytes(), (pc / paused).read_bytes())
             dialog.close()
 
-            console = window.parole_ui.console
-            categories = console.category.get_model()
-            console.category.set_selected(next(i for i in range(categories.get_n_items())
-                                               if categories.get_string(i) == "SYNC"))
-            lines = [console.stringify(entry) for entry in console.lines]
+            lines = [f"[{level}] {message}" for _, category, level, message in window.maintenance.journal.history()
+                     if category == "SYNC"]
             for fragment in ("Aperçu prêt", "Inventaire PC", "commandes ADB", "Transport ADB sur USB",
                              "Fichier transféré · Android · Nouvelle piste.opus",
                              "Fichier actualisé · Android · Conservé/Album/cover.jpg", "Fichier renommé",
                              "[ERROR] La bibliothèque est déjà utilisée", "Bilan de la session", "chevauchement USB/MediaStore",
                              "Copie vérifiée · Android · Piste à reprendre.opus"):
                 self.assertTrue(any(fragment in line for line in lines), fragment)
-            self.assertTrue(all("[SYNC]" in line for line in lines))
 
 
 if __name__ == "__main__":

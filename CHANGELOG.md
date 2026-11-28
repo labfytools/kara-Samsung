@@ -2,6 +2,7 @@
 
 ## En développement
 
+- Limiter le panneau de maintenance aux LRC téléchargés pendant la dernière session et aux sources qui les ont fournis.
 - Afficher en parallèle les débits et la vérification USB ainsi que l’indexation Android, avec un bilan des temps par phase dans la console.
 - Actualiser la salle et le navigateur à chaque lot de publications vérifiées et régler les reçus d’intégration en arrière-plan.
 - Réapprovisionner la fenêtre de téléchargement depuis les résultats réseau et réutiliser les preuves du tri dans le registre YouTube.

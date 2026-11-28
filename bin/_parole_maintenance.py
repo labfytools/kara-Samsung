@@ -1,5 +1,5 @@
 """Ordonnanceur de maintenance rattaché au propriétaire GTK du service Kara."""
-from collections import deque
+from collections import Counter, deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import nullcontext
 from logging import Logger
@@ -183,7 +183,7 @@ class Maintenance:
         self.network_active = {}
         self.import_enrichment_active = {}
         self.import_activity = (0, 0)
-        self.import_lyrics_stats = None
+        self.lrc_downloads = Counter()
         self.next_import_probe = 0.
         self.revision = 0
         self.sampling = 0
@@ -751,6 +751,18 @@ class Maintenance:
                               info=document(details), **changes)
         self.changed()
 
+    def record_lrc_download(self, source):
+        if not source or source in ("Strawberry", LOCAL_SOURCE):
+            return
+        # The maintenance owner keeps one count per successful external file
+        # publication across its network and import workers, even with GTK hidden.
+        with self.lock:
+            self.lrc_downloads[source] += 1
+
+    def lrc_session_summary(self):
+        with self.lock:
+            return sum(self.lrc_downloads.values()), tuple(sorted(self.lrc_downloads))
+
     def do_song(self, task, result):
         identity, kind = task["subject"], task["kind"]
         song = self.index.song(identity)
@@ -766,6 +778,8 @@ class Maintenance:
             # The child already delivered the verified file to V2. Network
             # settlement accounts for the result without waiting on inventory.
             self.index_wake.set()
+            if kind == "lrc":
+                self.record_lrc_download(provider)
             if provider == LOCAL_SOURCE:
                 self.journal.emit(kind.upper(), f"Référence PCM locale intégrée · {song['title']}")
                 return "done", "référence PCM locale", 0
@@ -974,6 +988,8 @@ class Maintenance:
         def update(event):
             if event.get("event") == "activity":
                 self.import_activity = event["lyrics"], event["lrc"]
+            elif event.get("event") == "lrc-published":
+                self.record_lrc_download(event["source"])
         try:
             code, data = self.output([sys.executable, "-B", str(BIN / "_parole_work.py"), kind, subject],
                                      timeout=180, observer=update if kind == IMPORT_LYRICS else None,
@@ -984,7 +1000,6 @@ class Maintenance:
         value = json.loads(data.splitlines()[-1]) if not code else {"state": "temporary"}
         if kind == IMPORT_LYRICS and paths:
             if "tracks_seconds" in value:
-                self.import_lyrics_stats = value
                 self.index.review("import_lyrics_metrics", subject, "measured", value)
                 self.journal.emit("LYRICS", f"{value['lyrics'].get('found', 0)} textes · "
                                   f"{value['lrc'].get('found', 0)} LRC · {value['seconds']:.2f} s · "

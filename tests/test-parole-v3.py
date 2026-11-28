@@ -357,6 +357,53 @@ class QueueTests(Fixture):
         self.assertEqual(owner.network_width, 3)
         self.assertFalse(owner.network_active)
 
+    def test_session_lrc_summary_counts_only_published_external_references(self):
+        from _parole_import_enrichment import schedule
+        from _parole_work import import_enrichment, lookup_song
+
+        owner = Maintenance(self.root, None, state=self.base / "state")
+        self.addCleanup(owner.close)
+        classic = self.audio("classique.flac", title="Classique")
+        imported = self.audio("import.flac", title="Import", lyrics="Texte local")
+        embedded = self.audio("intégré.flac", title="Intégré", lyrics="[00:01.00]Minutage local")
+        self.scan()
+        songs = {Path(song["path"]): song for song in self.songs()}
+        engine = lyrics_engine()
+        client = SimpleNamespace(new_track=lambda: None, close=lambda: None, clients=(), cache_hits=0,
+                                 providers={"Genius", "LRCLIB", "Autre source"})
+
+        def find(title, *_args, synced, **_kwargs):
+            self.assertTrue(synced)
+            return "[00:01.00]Paroles vérifiées", "LRCLIB" if title == "Classique" else "Autre source"
+
+        client.find = find
+        owner.current_settings = owner.index.settings()
+        self.assertEqual(owner.lrc_session_summary(), (0, ()))
+        with patch("_parole_work.lyrics_engine", return_value=engine), patch.object(engine, "LyricsSources", return_value=client):
+            identity = songs[classic]["id"]
+            owner.index.enqueue("lrc", identity, "fixture")
+            task = owner.index.claim(("lrc",), time())
+            def lookup(_task, _settings, *, local_reference_only):
+                return lookup_song(owner.index, identity, True, local_reference_only=local_reference_only)
+
+            with patch.object(owner, "network_output", side_effect=lookup):
+                owner.execute(task)
+            self.assertEqual(owner.lrc_session_summary(), (1, ("LRCLIB",)))
+            subject, = schedule(owner.index, [imported, embedded, classic])["import_lyrics"]
+            task = owner.index.claim(("import_lyrics",), time())
+
+            def output(_command, _timeout=None, *, observer, **_options):
+                result = import_enrichment(owner.index, "import_lyrics", subject, observer)
+                return 0, json.dumps(result).encode()
+
+            with patch.object(owner, "output", side_effect=output):
+                owner.enrich_import(task, None, lambda: False)
+                owner.enrich_import(task, None, lambda: False)  # Existing files must not be credited on retry.
+        self.assertTrue(all(path.with_suffix(".lrc").is_file() for path in (classic, imported, embedded)))
+        self.assertEqual(owner.lrc_session_summary(), (2, ("Autre source", "LRCLIB")))
+        with closing(Maintenance(self.root, None, state=self.base / "state")) as restarted:
+            self.assertEqual(restarted.lrc_session_summary(), (0, ()))
+
     def test_import_cover_settles_while_lyrics_worker_waits(self):
         owner = Maintenance(self.root, None, state=self.base / "state", background=True)
         owner.index.configure(startup=False, night_enabled=False)
@@ -1069,6 +1116,20 @@ class GtkTests(Fixture):
         for page in ("general", "sources", "codex", "storage", "resources", "night"):
             view.settings(page)
             self.assertEqual(view.settings_dialog.get_child().get_end_child().get_visible_child_name(), page)
+        view.settings("general")
+        settings_widgets = list(descendants(view.settings_dialog.get_child().get_end_child().get_visible_child()))
+        pause = next(widget for widget in settings_widgets if isinstance(widget, Gtk.CheckButton)
+                     and widget.get_label() == "Suspendre la maintenance automatique")
+        self.assertTrue(pause.get_active())
+        with patch.object(window.maintenance, "pause") as set_paused:
+            pause.set_active(False)
+            set_paused.assert_called_once_with(False)
+            pause.set_active(True)
+        journal = next(widget for widget in settings_widgets if isinstance(widget, Gtk.Button)
+                       and widget.get_label() == "Historique de maintenance")
+        with patch("_parole_ui.show_details") as show_history:
+            journal.emit("clicked")
+            self.assertIn("[SYSTEM] [INFO] Maintenance suspendue", show_history.call_args.args[2])
         view.refresh_night_summary()
         summary = view.night_summary.get_label()
         self.assertIn("0 préparations complètes", summary)
@@ -1141,10 +1202,16 @@ class GtkTests(Fixture):
             print(f"SQLite → liste GTK sur fixture: {monotonic()-begin:.3f} s; "
                   f"mise à jour GTK: {views.metrics['gtk_library_update']*1000:.2f} ms")
         window.maintenance.journal.emit("SCAN", "Fixture")
-        view.console.update()
-        self.assertTrue(any(e[-1] == "Fixture" for e in view.console.lines))
-        view.console.hide_events(None)
-        self.assertFalse(view.console.lines)
+        view.refresh_state()
+        self.assertEqual(view.lrc_summary.get_text(), "Dernière session · 0 LRC téléchargés\nSources · Aucune")
+        window.maintenance.record_lrc_download("LRCLIB")
+        view.refresh_state()
+        self.assertEqual(view.lrc_summary.get_text(), "Dernière session · 1 LRC téléchargé\nSources · LRCLIB")
+        window.maintenance.record_lrc_download("LRCLIB")
+        window.maintenance.record_lrc_download("Unison")
+        view.refresh_state()
+        self.assertEqual(view.lrc_summary.get_text(), "Dernière session · 3 LRC téléchargés\nSources · LRCLIB, Unison")
+        self.assertIs(view.root.get_last_child(), view.lrc_summary)
         with patch.object(window, "receiver", SimpleNamespace(https_listener=True, secure_tv_seen=__import__("time").monotonic())):
             view.update_tv()
             self.assertTrue(view.tv.has_css_class("tv-ok"))

@@ -3,7 +3,6 @@ from collections import OrderedDict
 from datetime import datetime
 from difflib import SequenceMatcher
 import json
-from math import ceil
 from pathlib import Path
 import sqlite3
 from time import monotonic
@@ -27,9 +26,6 @@ PAGE = 80
 STATES = {"absent": "Absent", "prêt": "Prêt", "partiel": "Partiel", "externe": "Externe",
           "généré": "Généré", "local": "Local", "intégré": "Intégré", "à vérifier": "À vérifier",
           "obsolète": "Obsolète", "instrumental": "Instrumental", "inconnu": "Inconnu"}
-CATEGORY_COLORS = {"DOWNLOAD": "download", "TURBO": "compute", "DEMUCS": "compute", "CODEX": "compute",
-                   "SOURCE": "source", "SCAN": "source", "INDEX": "source", "SYNC": "source", "IDLE": "source", "SUCCESS": "success",
-                   "WARNING": "warning", "ERROR": "error"}
 
 
 def box(orientation=Gtk.Orientation.VERTICAL, spacing=8, **kwargs):
@@ -88,189 +84,6 @@ def clear(area):
         area.remove(child)
 
 
-class Console:
-    def __init__(self, maintenance, window):
-        from _parole_maintenance import CATEGORIES
-
-        self.maintenance = maintenance
-        self.window = window
-        self.seen = self.floor = -1
-        self.lines = []
-        self.import_state = ()
-        self.import_stats_at = 0.
-        self.import_summary = ""
-        self.import_stats_pending = False
-        self.index_metrics = Gtk.Label(xalign=0, wrap=True, css_classes=["muted"])
-        self.panel = box(spacing=4, css_classes=["maintenance-console"])
-        toolbar = box(Gtk.Orientation.HORIZONTAL, 5)
-        self.reveal = Gtk.Revealer(reveal_child=True, transition_type=Gtk.RevealerTransitionType.SLIDE_UP)
-        collapse = Gtk.ToggleButton(label="Maintenance", active=True)
-        collapse.connect("toggled", lambda btn: self.reveal.set_reveal_child(btn.get_active()))
-        toolbar.append(collapse)
-        self.pause = Gtk.ToggleButton(label="Suspendre la maintenance automatique",
-                                     active=maintenance.index.settings()["paused"])
-        self.pause.connect("toggled", self.paused)
-        toolbar.append(self.pause)
-        self.category = Gtk.DropDown.new_from_strings(["Catégories", *CATEGORIES])
-        self.category.connect("notify::selected", lambda *_: self.redraw())
-        toolbar.append(self.category)
-        self.level = Gtk.DropDown.new_from_strings(["Gravité", "INFO", "WARNING", "ERROR"])
-        self.level.connect("notify::selected", lambda *_: self.redraw())
-        toolbar.append(self.level)
-        self.search = Gtk.SearchEntry(placeholder_text="Filtrer le journal", hexpand=True)
-        self.search.connect("search-changed", lambda *_: self.redraw())
-        toolbar.append(self.search)
-        self.follow = Gtk.CheckButton(label="Suivre", active=True)
-        toolbar.append(self.follow)
-        toolbar.append(button("", self.copy, "edit-copy-symbolic", tooltip_text="Copier le journal affiché"))
-        toolbar.append(button("", self.hide_events, "edit-clear-symbolic", tooltip_text="Effacer l’affichage"))
-        toolbar.append(button("", self.history, "document-open-recent-symbolic", tooltip_text="Historique"))
-        self.panel.append(toolbar)
-        self.active = Gtk.Label(xalign=0, css_classes=["muted"], ellipsize=Pango.EllipsizeMode.END)
-        self.panel.append(self.active)
-        self.import_metrics = Gtk.Label(xalign=0, wrap=True, css_classes=["muted"])
-        self.panel.append(self.import_metrics)
-        self.panel.append(self.index_metrics)
-        self.bar = Gtk.ProgressBar(visible=False)
-        self.panel.append(self.bar)
-        self.store = Gio.ListStore(item_type=Row)
-        view = Gtk.ListView(model=Gtk.NoSelection.new(self.store), factory=factory(self.render))
-        view.add_css_class("journal-lines")
-        self.scroll = scroller(view, vexpand=True, min_content_height=75)
-        self.reveal.set_child(self.scroll)
-        self.panel.append(self.reveal)
-
-    def paused(self, toggle):
-        state = toggle.get_active()
-        toggle.set_label("Reprendre la maintenance" if state else "Suspendre la maintenance automatique")
-        self.maintenance.pause(state)
-
-    @staticmethod
-    def stringify(event):
-        stamp, category, severity, line = event
-        return f"[{stamp[11:]}] [{category}] [{severity}] {line}"
-
-    def render(self, label, row):
-        entry = row.data
-        label.set_text(self.stringify(entry))
-        color = CATEGORY_COLORS.get(entry[2], CATEGORY_COLORS.get(entry[1], "neutral"))
-        label.set_css_classes([color, "journal-line"])
-
-    def copy(self, _):
-        self.window.get_display().get_clipboard().set("\n".join(self.stringify(e) for e in self.lines))
-
-    def hide_events(self, _):
-        self.floor = self.maintenance.journal.snapshot()[0]
-        self.redraw()
-
-    def history(self, widget):
-        entries = self.maintenance.journal.history()
-        show_details(widget, "Historique de maintenance", "\n".join(
-            f"{entry[0][:10]} {self.stringify(entry)}" for entry in entries))
-
-    def redraw(self, snapshot=None):
-        serial, events = snapshot or self.maintenance.journal.snapshot()
-        self.seen = serial
-        if self.floor >= 0:
-            events = events[-(serial - self.floor):] if serial > self.floor else ()
-        category = self.category.get_selected_item().get_string()
-        level = self.level.get_selected_item().get_string()
-        query = key(self.search.get_text())
-        self.lines = [e for e in events if (category == "Catégories" or e[1] == category)
-                      and (level == "Gravité" or e[2] == level) and query in key(" ".join(e))]
-        self.store.splice(0, self.store.get_n_items(), [Row(e) for e in self.lines])
-        if self.follow.get_active():
-            GLib.idle_add(self.end)
-
-    def end(self):
-        adj = self.scroll.get_vadjustment()
-        adj.set_value(max(0, adj.get_upper() - adj.get_page_size()))
-        return GLib.SOURCE_REMOVE
-
-    def update(self):
-        summary = self.window.album_import.imports_snapshot[1]
-        state = (summary.get("active", 0), summary.get("waiting", 0), summary.get("errors", 0))
-        if state != self.import_state:
-            self.import_state = state
-            if any(state):
-                self.maintenance.journal.emit("DOWNLOAD", f"{state[0]} lot(s) actif(s) · {state[1]} en attente · {state[2]} avec échec")
-        data = self.maintenance.journal.snapshot()
-        if data[0] != self.seen:
-            self.redraw(data)
-        progress = self.maintenance.progress
-        if not progress and state[0]:
-            progress = ("DOWNLOAD", f"{state[0]} lot(s) en cours", summary.get("progress"))
-        self.active.set_label(f"{progress[0]} · {progress[1]}" if progress else
-                              self.maintenance.block or "En attente")
-        if not self.import_stats_pending and monotonic() >= self.import_stats_at:
-            self.import_stats_at = monotonic() + 5.
-            self.import_stats_pending = True
-
-            def display(future):
-                self.import_stats_pending = False
-                if not self.window.closed:
-                    try:
-                        self.import_summary = future.result()
-                    except (OSError, sqlite3.Error, ValueError):
-                        pass
-                return GLib.SOURCE_REMOVE
-
-            self.window.tag_reader.submit(self.enrichment_summary).add_done_callback(
-                lambda result: GLib.idle_add(display, result))
-        lyrics, lrc = self.maintenance.import_activity
-        line = (f"{summary.get('downloads', 0)} piste(s) en réception · "
-                f"{summary.get('download_slots', 0)}/{summary.get('download_ceiling', 0)} créneau(x) occupé(s) · "
-                f"{lyrics} recherche(s) de texte · "
-                f"{lrc} recherche(s) LRC · {summary.get('albums', 0)} album(s) audio complet(s)")
-        if summary.get("pause_state") in {"suspending", "paused"}:
-            line += " · " + ("Suspension des imports en cours…" if summary["pause_state"] == "suspending"
-                             else "Imports et enrichissements suspendus")
-        if rate := summary.get("audio_bytes_per_second"):
-            line += f" · {rate / 1024**2:.2f} Mio/s mesurés"
-        self.import_metrics.set_label(f"{line}\n{self.import_summary}" if self.import_summary else line)
-        measured = self.maintenance.metrics
-        if "index_pending" in measured and (auxiliary := measured.get("index_aux")) is not None:
-            self.index_metrics.set_label(f"INDEX · {measured['index_pending']} pistes en file · "
-                                         f"{auxiliary['deep']} analyses à traiter · {auxiliary['drafts']} brouillons · "
-                                         f"{auxiliary['errors']} erreurs média")
-        self.bar.set_visible(bool(progress and progress[2] is not None))
-        if progress and progress[2] is not None:
-            self.bar.set_fraction(progress[2])
-
-    def enrichment_summary(self):
-        with self.maintenance.index.db(wait=.15) as db:
-            tasks = {(kind, subject): (state, attempts) for kind, subject, state, attempts in db.execute("""
-                SELECT kind,subject,state,attempts FROM tasks WHERE kind IN ('import_lyrics','import_cover')
-            """)}
-        groups = self.maintenance.import_queue.enrichment_groups() if self.maintenance.import_queue else []
-        active = complete = partial = 0
-        for group in groups:
-            states = {tasks.get((kind, subject), ("review", 0))[0]
-                      for kind, subjects in group.items() for subject in subjects}
-            if states <= {"done"}:
-                complete += 1
-            elif states & {"queued", "running", "temporary", "suspended"}:
-                active += 1
-            else:
-                partial += 1
-        retries = sum(attempts > 1 for _, attempts in tasks.values())
-        lines = [f"{active} album(s) en enrichissement · {complete} enrichi(s) · {partial} partiel(s) · "
-                 f"{retries} tâche(s) relancée(s)"]
-        if value := self.maintenance.import_lyrics_stats:
-            timings = sorted(value["tracks_seconds"])
-            if timings and value["seconds"] > 0:
-                rate = 60 * value["lyrics"].get("found", 0) / value["seconds"]
-                lines.append(f"Dernier lot · {rate:.1f} textes/min · {sum(timings) / len(timings):.2f} s par piste · "
-                             f"P95 {timings[ceil(.95 * len(timings)) - 1]:.2f} s · {value['cache_hits']} recherches évitées")
-            if value["providers"]:
-                lines.append("Derniers fournisseurs sollicités · " + ", ".join(value["providers"]))
-        limited = [source for source, value in import_metrics(self.maintenance.index).items()
-                   if "limited_until" in value]
-        if limited:
-            lines.append("Fournisseurs suspendus · " + ", ".join(limited))
-        return "\n".join(lines)
-
-
 CARDS = (
     ("artists", "Artistes", "all"), ("albums", "Albums", "all"), ("total", "Chansons", "all"),
     ("lyrics", "Avec paroles", "lyrics"), ("lrc", "Avec LRC", "lrc"), ("ready", "Prêtes pour Kara", "ready"),
@@ -312,12 +125,11 @@ class ParoleView:
         self.library_page_requested = False
         self.child_models = OrderedDict()
         self.cards = {}
+        self.import_state = (0, 0, 0)
         gtkroot = self.root = box(spacing=8, css_classes=["parole"], margin_start=12, margin_end=12,
                                   margin_top=10, margin_bottom=8)
-        split = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL, vexpand=True, wide_handle=True)
-        gtkroot.append(split)
         main = box(vexpand=True)
-        split.set_start_child(main)
+        gtkroot.append(main)
         board = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, min_children_per_line=3,
                             max_children_per_line=6, row_spacing=6, column_spacing=6, homogeneous=True)
         board.set_activate_on_single_click(False)
@@ -407,11 +219,9 @@ class ParoleView:
         manual.set_popover(popover)
         actions.append(manual)
         main.append(actions)
-        self.console = Console(maintenance, controller)
-        split.set_end_child(self.console.panel)
-        split.set_resize_end_child(False)
-        split.set_shrink_end_child(False)
-        split.set_position(585)
+        self.lrc_summary = Gtk.Label(xalign=0, wrap=True, css_classes=["maintenance-console", "muted"])
+        self.update_lrc_summary()
+        gtkroot.append(self.lrc_summary)
 
     def header(self):
         header = Gtk.HeaderBar()
@@ -718,13 +528,25 @@ class ParoleView:
 
     def refresh_state(self):
         self.update_tv()
-        self.console.update()
+        summary = self.control.album_import.imports_snapshot[1]
+        state = (summary.get("active", 0), summary.get("waiting", 0), summary.get("errors", 0))
+        if state != self.import_state:
+            self.import_state = state
+            if any(state):
+                self.maintenance.journal.emit("DOWNLOAD", f"{state[0]} lot(s) actif(s) · {state[1]} en attente · {state[2]} avec échec")
+        self.update_lrc_summary()
         self.request_library()
         if self.night_summary is not None and self.night_summary.get_mapped():
             self.request_night_summary()
 
+    def update_lrc_summary(self):
+        count, sources = self.maintenance.lrc_session_summary()
+        ending = "s" if count != 1 else ""
+        label = f"Dernière session · {count} LRC téléchargé{ending}\nSources · {', '.join(sources) or 'Aucune'}"
+        if label != self.lrc_summary.get_text():
+            self.lrc_summary.set_text(label)
+
     def display_stats(self, stats):
-        self.maintenance.metrics["index_aux"] = {key: stats[key] for key in ("errors", "deep", "drafts")}
         stats["cache"] = self.maintenance.resources.storage.get("bytes")
         for name, value in self.cards.items():
             data = stats[name]
@@ -1187,6 +1009,11 @@ class ParoleView:
         artist, release = item
         self.review_dialog("release", release["id"], release["title"], "missing", dict(release, artiste=artist))
 
+    def maintenance_history(self, widget):
+        entries = self.maintenance.journal.history()
+        show_details(widget, "Historique de maintenance", "\n".join(
+            f"{stamp} [{category}] [{level}] {message}" for stamp, category, level, message in entries))
+
     def settings(self, page):
         if self.settings_dialog and self.settings_dialog.get_visible():
             self.settings_dialog.get_child().get_end_child().set_visible_child_name(page)
@@ -1202,6 +1029,9 @@ class ParoleView:
         config = self.index.settings()
 
         def save(name, value):
+            if name == "paused":
+                self.maintenance.pause(value)
+                return
             if name == "night_enabled":
                 # Opt-in replaces legacy automatic preparation. Switching
                 # off night must not immediately restart that same heavy work.
@@ -1230,7 +1060,8 @@ class ParoleView:
         new = lambda: box(css_classes=["panel-content"])
         general = new()
         general.append(button("Ouvrir BlackBox Studio", self.control.show_blackbox_studio))
-        toggles(general, (("startup", "Inventaire automatique au lancement"), ("lyrics", "Rechercher les paroles manquantes"),
+        toggles(general, (("paused", "Suspendre la maintenance automatique"),
+                          ("startup", "Inventaire automatique au lancement"), ("lyrics", "Rechercher les paroles manquantes"),
                           ("lrc", "Rechercher les LRC"), ("generate", "Générer un LRC depuis les paroles"),
                           ("albums", "Vérifier les albums"), ("discography", "Vérifier les discographies"),
                           ("cover", "Rechercher progressivement les pochettes"), ("metadata", "Vérifier les métadonnées manquantes"),
@@ -1270,6 +1101,7 @@ class ParoleView:
         general.append(categories)
         general.append(button("Regroupements et exclusions", self.associations))
         general.append(button("Alias d’artiste pour une édition", self.comparison_aliases))
+        general.append(button("Historique de maintenance", self.maintenance_history))
         general.append(button("Liste de lecture Strawberry", self.control.show_library))
         general.append(button("Rechercher les pochettes manquantes", lambda b: self.control.search_missing(
             b, "--pochettes-manquantes", "Pochettes manquantes")))

@@ -211,7 +211,7 @@ Un résultat Codex peut suggérer une autre adresse de catalogue. La relance aut
 
 ### Mesures des fournisseurs
 
-Les détails de **Paramètres → Sources** présentent les délais de recherche et de démarrage, le débit observé, la durée d’import, la réussite de récupération et le nombre exact d’échecs. La console indique le débit moyen mesuré lorsqu’il existe. Les moyennes donnent au moins 25 % de poids à la dernière mesure et vieillissent l’historique sur deux semaines. Le débit commence après le premier bloc d’octets et demande au moins 64 Kio supplémentaires observés. Les étapes d’enrichissement qui échouent après récupération audio ne comptent pas comme des échecs du fournisseur. Un fichier récupéré auparavant sur un site puis importé localement renseigne la durée locale. Les temps du téléchargement externe restent inconnus.
+Les détails de **Paramètres → Sources** présentent les délais de recherche et de démarrage, le débit observé, la durée d’import, la réussite de récupération et le nombre exact d’échecs. La fenêtre d’import indique le débit mesuré. Les moyennes donnent au moins 25 % de poids à la dernière mesure et vieillissent l’historique sur deux semaines. Le débit commence après le premier bloc d’octets et demande au moins 64 Kio supplémentaires observés. Les étapes d’enrichissement qui échouent après récupération audio ne comptent pas comme des échecs du fournisseur. Un fichier récupéré auparavant sur un site puis importé localement renseigne la durée locale. Les temps du téléchargement externe restent inconnus.
 
 Les réponses HTTP 429 et 5xx qui déclenchent une attente sont mémorisées avec leur échéance. L’expiration réadmet la source. La réinitialisation des statistiques efface les observations et conserve les temporisations en cours.
 
