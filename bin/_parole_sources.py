@@ -23,6 +23,8 @@ from _parole_import_metrics import Transfer, limited, observe
 from _parole_lrc_credit import RED, UNISON, red_contact
 from _parole_lyrics_lookup import backoff
 
+# Public ID registered for the Parole desktop client, as documented by LRCLIB.
+LRCLIB_APP_ID = "uv-ewlniCAQscyzNmStQhfXbi2x3RMIAB7kyB_s3dpc"
 LYRICSIFY_URL = "https://www.lyricsify.com/"
 KUGOU = "KuGou (Better Lyrics)"
 COMMUNITY_LRC = {
@@ -93,8 +95,8 @@ def max_daily_requests(config):
 
 def provider_limits(config):
     limits = config.get("rate", {})
-    # LRCLIB documents per-minute, not daily, allowances. Give its anonymous
-    # client a bounded local budget and a conservative 30-request/min pace.
+    # LRCLIB's remote allowance is per minute. Bound Parole's daily requests
+    # locally and default to a conservative 30 requests per minute.
     # Explicit user settings and the transport's Retry-After still win.
     lrclib = config.get("host") == "lrclib.net"
     daily = limits.get("daily", LRCLIB_DAILY_REQUESTS if lrclib else DEFAULT_REQUESTS)
@@ -438,8 +440,10 @@ def fetch_response(parts, interval, accept, registry, provider, validation, even
             path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
             if event is not None:
                 event["sent"] = True
-            connection.request("GET", path, headers={
-                "Accept": accept, "User-Agent": user_agent})
+            headers = {"Accept": accept, "User-Agent": user_agent}
+            if parts.hostname == "lrclib.net":
+                headers["Lrclib-App-Id"] = LRCLIB_APP_ID
+            connection.request("GET", path, headers=headers)
             response = connection.getresponse()
             if event is not None:
                 event.update(http=response.status, retry_after=response.getheader("Retry-After"))

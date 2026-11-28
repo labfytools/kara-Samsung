@@ -809,6 +809,37 @@ class CatalogueTests(unittest.TestCase):
 
 
 class SourceTests(Fixture):
+    def test_lrclib_client_sends_registered_application_id(self):
+        from contextlib import nullcontext
+        from _parole_sources import LRCLIB_APP_ID
+
+        client = lyrics_engine().LrcLib()
+        response = Mock()
+        response.headers.get_content_type.return_value = "application/json"
+        response.read.return_value = b"[]"
+        with patch("_parole_sources.request_slot", return_value=nullcontext()), patch.object(
+                client.gate, "wait", return_value=True), patch.object(
+                client.opener, "open", side_effect=lambda *_args, **_kw: nullcontext(response)) as transport:
+            self.assertEqual(client.get("search", q="hello"), [])
+        request = transport.call_args.args[0]
+        self.assertEqual(request.full_url, "https://lrclib.net/api/search?q=hello")
+        self.assertEqual(request.get_header("Lrclib-app-id"), LRCLIB_APP_ID)
+
+    def test_source_transport_identifies_parole_only_to_lrclib(self):
+        from contextlib import nullcontext
+        from _parole_sources import LRCLIB_APP_ID, fetch
+
+        connection = Mock()
+        connection.getresponse.return_value.status = 404
+        with patch("_parole_sources.request_slot", return_value=nullcontext()), patch(
+                "_parole_sources.wait_service"), patch(
+                "_parole_sources.https_connection", return_value=nullcontext(connection)):
+            self.assertIsNone(fetch("https://lrclib.net/api/search?q=hello"))
+            self.assertIsNone(fetch("https://lrclib.net.example.org/api/search?q=hello"))
+        official, other = connection.request.call_args_list
+        self.assertEqual(official.kwargs["headers"]["Lrclib-App-Id"], LRCLIB_APP_ID)
+        self.assertNotIn("Lrclib-App-Id", other.kwargs["headers"])
+
     def test_access_denial_is_not_negative_cache_and_is_local_to_provider(self):
         from contextlib import nullcontext
         from urllib.error import HTTPError
