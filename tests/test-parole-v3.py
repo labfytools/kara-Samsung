@@ -1444,7 +1444,18 @@ class GtkTests(Fixture):
         window.maintenance.record_lrc_download("Unison")
         view.refresh_state()
         self.assertEqual(view.lrc_summary.get_text(), "Dernière session · 3 LRC téléchargés\nSources · LRCLIB, Unison")
-        self.assertIs(view.root.get_last_child(), view.lrc_summary)
+        panel = view.root.get_last_child().get_end_child()
+        self.assertIs(panel.get_first_child(), view.lrc_summary)
+        self.assertIs(view.lrc_summary.get_next_sibling(), view.journal_view)
+        self.assertIs(panel.get_last_child(), view.journal_view)
+        events = view.journal_view.store
+        rows = [events.get_item(i) for i in range(events.get_n_items())]
+        fixture = next(row for row in rows if row.data[-1] == "Fixture")
+        window.maintenance.journal.emit("SYNC", "Nouvel événement de la fixture")
+        view.refresh_state()
+        rows = [events.get_item(i) for i in range(events.get_n_items())]
+        self.assertIn(fixture, rows)
+        self.assertTrue(any(row.data[1:] == ("SYNC", "INFO", "Nouvel événement de la fixture") for row in rows))
         with patch.object(window, "receiver", SimpleNamespace(https_listener=True, secure_tv_seen=__import__("time").monotonic())):
             view.update_tv()
             self.assertTrue(view.tv.has_css_class("tv-ok"))

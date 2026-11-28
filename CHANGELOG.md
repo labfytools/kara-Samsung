@@ -2,6 +2,8 @@
 
 ## En développement
 
+- Rétablir le journal en direct sous le bilan des LRC de la session.
+
 - Limiter le panneau de maintenance aux LRC téléchargés pendant la dernière session et aux sources qui les ont fournis.
 
 - Réexaminer les LRC ligne par ligne avec la file persistante et afficher les versions d’origine mot à mot compatibles avec le fichier local.

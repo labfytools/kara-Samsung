@@ -31,6 +31,11 @@ PAGE = 80
 STATES = {"absent": "Absent", "prêt": "Prêt", "partiel": "Partiel", "externe": "Externe",
           "généré": "Généré", "local": "Local", "intégré": "Intégré", "à vérifier": "À vérifier",
           "obsolète": "Obsolète", "instrumental": "Instrumental", "inconnu": "Inconnu"}
+JOURNAL_COLORS = {
+    "DOWNLOAD": "download", "TURBO": "compute", "DEMUCS": "compute", "CODEX": "compute",
+    "SOURCE": "source", "SCAN": "source", "INDEX": "source", "SYNC": "source", "IDLE": "source",
+    "SUCCESS": "success", "WARNING": "warning", "ERROR": "error",
+}
 
 
 def box(orientation=Gtk.Orientation.VERTICAL, spacing=8, **kwargs):
@@ -89,6 +94,49 @@ def clear(area):
         area.remove(child)
 
 
+class JournalView(Gtk.ScrolledWindow):
+    def __init__(self, journal):
+        super().__init__(vexpand=True, min_content_height=90)
+        self.journal = journal
+        self.serial = -1
+        self.store = Gio.ListStore(item_type=Row)
+        view = Gtk.ListView(model=Gtk.NoSelection.new(self.store), factory=factory(self.render))
+        view.add_css_class("journal-lines")
+        view.update_property([Gtk.AccessibleProperty.LABEL], ["Journal de maintenance"])
+        self.set_child(view)
+
+    @staticmethod
+    def render(label, row):
+        stamp, category, severity, message = row.data
+        label.set_text(f"[{stamp[11:]}] [{category}] [{severity}] {message}")
+        color = JOURNAL_COLORS.get(severity, JOURNAL_COLORS.get(category, "neutral"))
+        label.set_css_classes([color, "journal-line"])
+
+    def update(self):
+        serial, entries = self.journal.snapshot()
+        if serial == self.serial:
+            return
+        # The snapshot is a bounded tail. Advance by the serial so equal
+        # lines remain distinct and existing rows survive a refresh.
+        added = len(entries) if self.serial < 0 else min(serial - self.serial, len(entries))
+        self.serial = serial
+        if not added:
+            return
+        adjustment = self.get_vadjustment()
+        follow = adjustment.get_value() >= adjustment.get_upper() - adjustment.get_page_size() - 2
+        expired = self.store.get_n_items() + added - len(entries)
+        if expired:
+            self.store.splice(0, expired, [])
+        self.store.splice(self.store.get_n_items(), 0, [Row(entry) for entry in entries[-added:]])
+        if follow:
+            GLib.idle_add(self.end)
+
+    def end(self):
+        adjustment = self.get_vadjustment()
+        adjustment.set_value(adjustment.get_upper() - adjustment.get_page_size())
+        return GLib.SOURCE_REMOVE
+
+
 CARDS = (
     ("artists", "Artistes", "all"), ("albums", "Albums", "all"), ("total", "Chansons", "all"),
     ("lyrics", "Avec paroles", "lyrics"), ("lrc", "Avec LRC", "lrc"),
@@ -131,8 +179,11 @@ class ParoleView:
         self.import_state = (0, 0, 0)
         gtkroot = self.root = box(spacing=8, css_classes=["parole"], margin_start=12, margin_end=12,
                                   margin_top=10, margin_bottom=8)
+        split = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL, vexpand=True, wide_handle=True,
+                          resize_end_child=False, shrink_end_child=False)
+        gtkroot.append(split)
         main = box(vexpand=True)
-        gtkroot.append(main)
+        split.set_start_child(main)
         board = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, min_children_per_line=3,
                             max_children_per_line=6, row_spacing=6, column_spacing=6, homogeneous=True)
         board.set_activate_on_single_click(False)
@@ -227,9 +278,13 @@ class ParoleView:
         manual.set_popover(popover)
         actions.append(manual)
         main.append(actions)
-        self.lrc_summary = Gtk.Label(xalign=0, wrap=True, css_classes=["maintenance-console", "muted"])
+        panel = box(spacing=4, css_classes=["maintenance-console"])
+        self.lrc_summary = Gtk.Label(xalign=0, wrap=True, css_classes=["muted"])
         self.update_lrc_summary()
-        gtkroot.append(self.lrc_summary)
+        panel.append(self.lrc_summary)
+        self.journal_view = JournalView(maintenance.journal)
+        panel.append(self.journal_view)
+        split.set_end_child(panel)
 
     def header(self):
         header = Gtk.HeaderBar()
@@ -537,6 +592,7 @@ class ParoleView:
             if any(state):
                 self.maintenance.journal.emit("DOWNLOAD", f"{state[0]} lot(s) actif(s) · {state[1]} en attente · {state[2]} avec échec")
         self.update_lrc_summary()
+        self.journal_view.update()
         self.request_library()
         if self.night_summary is not None and self.night_summary.get_mapped():
             self.request_night_summary()
