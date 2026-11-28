@@ -22,7 +22,7 @@ from _parole_import_metrics import LOOKUP, STARTUP, SUCCEEDED, THROUGHPUT, TOTAL
 from _parole_lrc_credit import UNISON, load_links
 from _parole_offer import AUTOMATIC, STRATEGIES
 from _parole_music_registry import set_alias
-from _parole_sources import (KUGOU, configure_limits, controls, lyrics_rows, max_daily_requests,
+from _parole_sources import (KUGOU, LYRICSIFY_URL, configure_limits, controls, lyrics_rows, max_daily_requests,
                              move_lyrics_source, night_lrc_providers, provider_limits)
 from _parole_resources import GIB
 from _parole_work import import_lrc_candidate, save_correction
@@ -1709,6 +1709,7 @@ class ParoleView:
         refresh()
 
     def source_controls(self, area):
+        area.append(Gtk.LinkButton.new_with_label(LYRICSIFY_URL, "Ouvrir Lyricsify · consultation manuelle"))
         store = Gio.ListStore(item_type=Row)
         selection = Gtk.SingleSelection(model=store)
 
