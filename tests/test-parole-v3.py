@@ -886,6 +886,19 @@ class SourceTests(Fixture):
         return dict(url=url, documentation="https://lyrics.example.org/docs",
                     terms="https://lyrics.example.org/terms", category="lrc", adapter="lrclib")
 
+    def test_lyricsify_is_listed_for_manual_consultation(self):
+        from _parole_sources import LYRICSIFY_URL, ready_sources
+
+        seed(self.index)
+        seed(self.index)
+        identity = "host:www.lyricsify.com"
+        controls(self.index, identity, "active")
+        with self.index.db() as db:
+            source, = db.execute("SELECT name,state,adapter,config FROM sources WHERE id=?", (identity,)).fetchall()
+        self.assertEqual(tuple(source)[:3], ("Lyricsify", "pending", "custom"))
+        self.assertEqual(json.loads(source["config"])["url"], LYRICSIFY_URL)
+        self.assertNotIn(identity, ready_sources(self.index, time()))
+
     def test_discovered_import_adapter_stays_pending(self):
         maint = Maintenance(self.root, None, state=self.base / "state")
         self.addCleanup(maint.close)
@@ -1196,6 +1209,10 @@ class GtkTests(Fixture):
         for page in ("general", "sources", "codex", "storage", "resources", "night"):
             view.settings(page)
             self.assertEqual(view.settings_dialog.get_child().get_end_child().get_visible_child_name(), page)
+        view.settings("sources")
+        sources = view.settings_dialog.get_child().get_end_child().get_visible_child()
+        self.assertTrue(any(isinstance(widget, Gtk.LinkButton) and widget.get_uri() == "https://www.lyricsify.com/"
+                            for widget in descendants(sources)))
         view.settings("general")
         settings_widgets = list(descendants(view.settings_dialog.get_child().get_end_child().get_visible_child()))
         pause = next(widget for widget in settings_widgets if isinstance(widget, Gtk.CheckButton)

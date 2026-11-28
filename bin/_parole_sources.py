@@ -22,6 +22,8 @@ from _parole_import_providers import ARCHIVE, AUDIO_HOSTS, JAMENDO, MANUAL, YOUT
 from _parole_import_metrics import Transfer, limited, observe
 from _parole_lyrics_lookup import backoff
 
+LYRICSIFY_URL = "https://www.lyricsify.com/"
+
 BUILTINS = {
     "LRCLIB": ("lrclib.net", "lyrics,lrc", "https://lrclib.net/docs"),
     "lyrics.ovh": ("api.lyrics.ovh", "lyrics", "https://lyricsovh.docs.apiary.io/"),
@@ -425,6 +427,13 @@ def seed(index):
                        VALUES(?,?,'import','active','builtin',?,?)""",
                        ((name, name, document({"host": route.host, "docs": route.help, "transport": "local"}), time())
                         for name, route in MANUAL.items()))
+        # Lyricsify's search is disallowed for automated clients. Keep the
+        # browser link listed without admitting it to the provider scheduler.
+        host = urlsplit(LYRICSIFY_URL).hostname
+        db.execute("""INSERT OR IGNORE INTO sources(id,name,category,state,adapter,config,discovered)
+                      VALUES(?,'Lyricsify','lrc','pending','custom',?,?)""",
+                   ("host:" + host, document({"host": host, "url": LYRICSIFY_URL,
+                                             "docs": LYRICSIFY_URL + "robots.txt", "transport": "manual"}), time()))
 
 
 def discover(index, source, research_id):

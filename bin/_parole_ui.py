@@ -18,7 +18,7 @@ from _parole_index import key, document, encoded_key, sidecar
 from _parole_import_metrics import LOOKUP, STARTUP, SUCCEEDED, THROUGHPUT, TOTAL, snapshot as import_metrics
 from _parole_offer import AUTOMATIC, STRATEGIES
 from _parole_music_registry import set_alias
-from _parole_sources import configure_limits, controls, provider_limits
+from _parole_sources import LYRICSIFY_URL, configure_limits, controls, provider_limits
 from _parole_resources import GIB
 from _parole_work import save_correction
 
@@ -1515,6 +1515,7 @@ class ParoleView:
         return f"{request['kind']} · {request['artist']} {request['title'] or request['album']} · {row['state']}"
 
     def source_controls(self, area):
+        area.append(Gtk.LinkButton.new_with_label(LYRICSIFY_URL, "Ouvrir Lyricsify · consultation manuelle"))
         store = Gio.ListStore(item_type=Row)
         selection = Gtk.SingleSelection(model=store)
 
