@@ -575,8 +575,12 @@ class Index:
                 JOIN json_each(a.payload,'$.paths') j ON j.value=s.path
                 WHERE s.id=candidate.subject AND (a.state='running' {pending_imports})))
         """ if {"lyrics", "lrc", "import_lyrics"}.intersection(kinds) else ""
-        pending_imports = ("" if night_lrc else
-                           "OR (a.state IN ('queued','suspended','temporary') AND a.due<=candidate.due)")
+        # A title-button request may pass a waiting import. Its actual
+        # worker still cannot overlap an import already running on the track.
+        pending_imports = ("" if night_lrc else """
+            OR (a.state IN ('queued','suspended','temporary') AND a.due<=candidate.due
+                AND NOT (candidate.kind='lrc' AND coalesce(json_extract(candidate.payload,'$.manual'),0)=1))
+        """)
         lyrics_guard = lyrics_guard.format(pending_imports=pending_imports)
         state_guard = NIGHT_LRC_STATE if night_lrc else "candidate.state IN ('queued','suspended','temporary')"
         track_guard = NIGHT_LRC_TRACK if night_lrc else ""

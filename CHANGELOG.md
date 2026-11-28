@@ -2,6 +2,8 @@
 
 ## En développement
 
+- Ajouter un bouton dans la colonne Titre pour lancer une recherche sur un morceau sans LRC.
+
 - Afficher les recherches de LRC en cours et les réceptions audio au-dessus du journal de maintenance.
 
 - Rétablir le journal en direct sous le bilan des LRC de la session.

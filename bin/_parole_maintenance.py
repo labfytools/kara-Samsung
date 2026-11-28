@@ -633,6 +633,44 @@ class Maintenance:
                 **({"missing_tracks": [[disc, track, event_text(title)[:180]] for disc, track, title in release.get("missing", [])[:15]]}
                    if kind == "track" else {})}
 
+    def queue_lrc_search(self, identity):
+        settings = self.index.settings(wait=.25)
+        if not settings["lrc"]:
+            return "Recherche LRC désactivée dans les paramètres"
+        now = time()
+        with self.index.db(wait=.25) as db:
+            # Recheck the displayed track and promote its normal queue entry
+            # atomically. An active claim or its retry deadline keeps its owner.
+            db.execute("BEGIN IMMEDIATE")
+            song = db.execute("""SELECT s.*, EXISTS(SELECT 1 FROM exclusions e
+                               WHERE e.kind='artist' AND e.subject=s.owner) AS artist_excluded
+                               FROM songs s WHERE s.id=?""", (identity,)).fetchone()
+            if song is None or song["lrc"] != "absent":
+                return "Ce morceau n’est plus dans la liste des LRC manquants"
+            if song["artist_excluded"]:
+                return "Artiste exclu de la maintenance"
+            task = db.execute("""SELECT state,revision,due,json_extract(payload,'$.manual') AS manual
+                               FROM tasks WHERE kind='lrc' AND subject=?""", (identity,)).fetchone()
+            if task is not None and task["state"] == "running":
+                return "Recherche LRC déjà en cours"
+            revision = track_plan_revision(song)
+            pending = (task is not None and task["revision"] == revision
+                       and task["state"] in ("queued", "suspended", "temporary"))
+            if pending:
+                db.execute("""UPDATE tasks SET priority=min(priority,12), payload=json_set(payload,'$.manual',1)
+                              WHERE kind='lrc' AND subject=?""", (identity,))
+            else:
+                self.index.enqueue("lrc", identity, revision, priority=12, payload={"manual": True},
+                                   now=now, force=True, db=db)
+        self.wake.set()
+        if not pending or not task["manual"]:
+            self.journal.emit("LRC", f"Recherche demandée · {song['title']}")
+        if settings["paused"]:
+            return "Recherche LRC en file · maintenance en pause"
+        if pending and task["due"] > now:
+            return "Recherche LRC en file · délai de reprise conservé"
+        return "Recherche LRC mise en file"
+
     def queue_codex(self, kind, subject, failure="manuel", *, manual=False):
         if kind in ("lyrics", "lrc"):
             return False
