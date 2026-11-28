@@ -357,6 +357,33 @@ class QueueTests(Fixture):
         self.assertEqual(owner.network_width, 3)
         self.assertFalse(owner.network_active)
 
+    def test_manual_lrc_request_prioritizes_only_one_durable_task(self):
+        from _parole_index import track_plan_revision
+
+        self.audio()
+        self.scan()
+        song, = self.songs()
+        identity = song["id"]
+        owner = Maintenance(self.root, None, state=self.base / "state")
+        self.addCleanup(owner.close)
+        revision = track_plan_revision(song)
+        owner.index.enqueue("lrc", identity, revision, priority=34)
+        self.assertEqual(owner.queue_lrc_search(identity), "Recherche LRC mise en file")
+        task = owner.index.claim(("lrc",), time(), high=True)
+        self.assertEqual((task["subject"], task["revision"], task["attempts"]), (identity, revision, 1))
+        self.assertEqual(owner.queue_lrc_search(identity), "Recherche LRC déjà en cours")
+        owner.index.finish(task, "temporary", "quota", 600)
+        self.assertIn("délai de reprise conservé", owner.queue_lrc_search(identity))
+        with owner.index.db() as db:
+            queued, = db.execute("SELECT * FROM tasks WHERE kind='lrc'").fetchall()
+            self.assertEqual((queued["state"], queued["attempts"], queued["detail"]), ("temporary", 1, "quota"))
+            self.assertGreater(queued["due"], time() + 590)
+            db.execute("UPDATE tasks SET state='review' WHERE kind='lrc'")
+        self.assertEqual(owner.queue_lrc_search(identity), "Recherche LRC mise en file")
+        self.assertIsNotNone(owner.index.claim(("lrc",), time(), high=True))
+        owner.index.exclude("artist", song["owner"])
+        self.assertEqual(owner.queue_lrc_search(identity), "Artiste exclu de la maintenance")
+
     def test_lrc_activity_clears_when_worker_is_interrupted(self):
         owner = Maintenance(self.root, None, state=self.base / "state")
         self.addCleanup(owner.close)
@@ -1009,6 +1036,41 @@ class GtkTests(Fixture):
         wait_library()
         self.assertEqual(view.cards["total"].get_label(), "1")
         self.assertEqual(view.songs.get_n_items(), 1)
+
+        def descendants(widget):
+            yield widget
+            child = widget.get_first_child()
+            while child:
+                yield from descendants(child)
+                child = child.get_next_sibling()
+
+        context = GLib.MainContext.default()
+        deadline = monotonic() + 3
+        while True:
+            action = next((widget for widget in descendants(view.root)
+                           if isinstance(widget, Gtk.Button) and widget.has_css_class("song-lrc-search")
+                           and widget.get_visible() and getattr(widget, "lrc_target", None)), None)
+            if action is not None:
+                break
+            self.assertLess(monotonic(), deadline, "Le bouton LRC n’est pas apparu dans la colonne Titre")
+            if not context.iteration(False):
+                sleep(.005)
+        identity = view.songs.get_item(0).data["id"]
+        self.assertEqual(action.lrc_target[0], identity)
+        action.emit("clicked")
+        deadline = monotonic() + 3
+        while "maintenance en pause" not in view.lrc_feedback.get_text():
+            self.assertLess(monotonic(), deadline, "La demande LRC n’est pas revenue dans GTK")
+            if not context.iteration(False):
+                sleep(.005)
+        with window.maintenance.index.db() as db:
+            task, = db.execute("SELECT subject,state,priority FROM tasks WHERE kind='lrc'").fetchall()
+            self.assertEqual(tuple(task), (identity, "queued", 12))
+        cell = view.create_title_cell()
+        from _parole_ui import Row
+        view.render_title_cell(cell, Row(dict(view.songs.get_item(0).data) | {"lrc": "local"}))
+        self.assertFalse(cell.get_last_child().get_visible())
+
         view.card_action("no_lyrics")
         wait_library()
         self.assertEqual(view.songs.get_n_items(), 1)
@@ -1046,13 +1108,6 @@ class GtkTests(Fixture):
             view.details(view.songs.get_item(0).data)
         detail = next(w for w in Gtk.Window.get_toplevels() if w.get_transient_for() is window
                       and w.get_title() == visible.data["title"])
-
-        def descendants(widget):
-            yield widget
-            child = widget.get_first_child()
-            while child:
-                yield from descendants(child)
-                child = child.get_next_sibling()
 
         editor_buttons = {widget.get_label(): widget for widget in descendants(detail) if isinstance(widget, Gtk.Button)}
         formats = next(widget for widget in descendants(detail) if isinstance(widget, Gtk.DropDown))

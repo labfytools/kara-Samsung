@@ -120,6 +120,7 @@ columnview header button {
     background-color: @surface; color: @muted; border-radius: 0; border-width: 0 0 1px;
 }
 .song-cell { padding: 3px 7px; }
+.song-lrc-search { min-width: 22px; min-height: 22px; padding: 0 4px; }
 .maintenance-console { background-color: @crust; border: 1px solid @border; border-radius: 8px; padding: 7px; }
 .maintenance-console .journal-lines, .maintenance-console row { background-color: @crust; }
 .journal-line { font-family: "IBM Plex Mono", monospace; font-size: 12px; padding: 2px 5px; }

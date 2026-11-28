@@ -236,7 +236,9 @@ class ParoleView:
             ("title", "Titre", True), ("artist", "Artiste", True), ("album", "Album", True), ("duration", "Durée", False),
             ("lyrics", "Paroles", False), ("lrc", "LRC", False), ("kara", "Préparation Kara", False),
         ):
-            col = Gtk.ColumnViewColumn.new(caption, factory(lambda widget, row, kind=field: self.render_cell(widget, row, kind)))
+            cells = (factory(self.render_title_cell, self.create_title_cell) if field == "title"
+                     else factory(lambda widget, row, kind=field: self.render_cell(widget, row, kind)))
+            col = Gtk.ColumnViewColumn.new(caption, cells)
             col.set_expand(expand)
             col.set_resizable(True)
             if expand:
@@ -247,6 +249,9 @@ class ParoleView:
         actions = box(Gtk.Orientation.HORIZONTAL, 6)
         self.row_count = Gtk.Label(xalign=0, hexpand=True, css_classes=["muted"])
         actions.append(self.row_count)
+        self.lrc_feedback = Gtk.Label(xalign=0, visible=False, max_width_chars=52, ellipsize=Pango.EllipsizeMode.END,
+                                      css_classes=["muted"])
+        actions.append(self.lrc_feedback)
         self.previous = button("", lambda *_: self.move(-1), "go-previous-symbolic", tooltip_text="Page précédente")
         self.following = button("", lambda *_: self.move(1), "go-next-symbolic", tooltip_text="Page suivante")
         actions.append(self.previous)
@@ -545,6 +550,49 @@ class ParoleView:
                 changed = True
                 self.songs.splice(i, end - i, [Row(row) for row in rows[j:stop]])
         return changed
+
+    def create_title_cell(self):
+        area = box(Gtk.Orientation.HORIZONTAL)
+        area.append(Gtk.Label(xalign=0, hexpand=True, ellipsize=Pango.EllipsizeMode.END))
+        area.append(button("", self.request_song_lrc, "list-add-symbolic", css_classes=["flat", "song-lrc-search"],
+                           tooltip_text="Rechercher un LRC pour ce morceau"))
+        return area
+
+    def render_title_cell(self, area, row):
+        self.render_cell(area.get_first_child(), row, "title")
+        action = area.get_last_child()
+        missing = row.data["lrc"] == "absent"
+        # List cells are recycled. Bind the stable track ID on every render.
+        action.lrc_target = (row.data["id"], row.data["title"]) if missing else None
+        action.set_visible(missing)
+        action.set_sensitive(missing)
+        action.update_property([Gtk.AccessibleProperty.LABEL], [f"Rechercher un LRC pour {row.data['title']}"])
+
+    def request_song_lrc(self, action):
+        if not action.lrc_target:
+            return
+        identity, title = action.lrc_target
+        action.set_sensitive(False)
+
+        def display(message):
+            text = f"{title} · {message}"
+            self.lrc_feedback.set_text(text)
+            self.lrc_feedback.set_tooltip_text(text)
+            self.lrc_feedback.set_visible(True)
+
+        def settled(future):
+            if not self.control.closed:
+                if action.lrc_target and action.lrc_target[0] == identity:
+                    action.set_sensitive(True)
+                try:
+                    display(future.result())
+                except (OSError, sqlite3.Error, ValueError):
+                    display("File LRC momentanément indisponible")
+            return GLib.SOURCE_REMOVE
+
+        display("Envoi de la demande LRC…")
+        self.control.tag_reader.submit(self.maintenance.queue_lrc_search, identity).add_done_callback(
+            lambda future: GLib.idle_add(settled, future))
 
     @staticmethod
     def render_cell(widget, row, field):

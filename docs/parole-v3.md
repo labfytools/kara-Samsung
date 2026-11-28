@@ -2,6 +2,8 @@
 
 Parole ouvre le tableau de bord de la bibliothèque. L’en-tête donne accès à l’importation, à la synchronisation USB, à la connexion TV et aux paramètres. Le panneau de maintenance indique le nombre de LRC obtenus auprès de fournisseurs et enregistrés par la maintenance ou l’enrichissement d’import, avec les noms des sources qui les ont fournis. La session commence au démarrage de la maintenance et se poursuit lorsque la fenêtre est masquée. Les recherches LRC en cours et les pistes audio en réception sont comptées au-dessus du journal en direct. La pause et l’historique sont accessibles dans **Paramètres → Maintenance**. La consultation et la correction des paroles se font depuis les détails d’une chanson. La lecture, la notation, la salle, la télévision, les volumes et BlackBox utilisent le contrôleur Kara existant. Le mode `--service` continue de servir Tizen et les téléphones si la fenêtre Parole est masquée. La maintenance démarre à l’ouverture de la fenêtre Parole.
 
+Dans la colonne **Titre**, le bouton **+** donne la priorité à la recherche de LRC pour un morceau sans LRC. La demande rejoint la file de maintenance, avec les fournisseurs et délais déjà configurés.
+
 ## Synchronisation USB
 
 Le bouton **Synchroniser** indique l’état du téléphone et ouvre le dialogue Labfy. Parole cherche `scripts/labfy-sync` dans le dépôt voisin `labfy-music-manager`. La variable `LABFY_MUSIC_MANAGER` permet d’indiquer son chemin absolu. Le dossier Android se règle depuis le dialogue ou dans **Paramètres → Général**.
