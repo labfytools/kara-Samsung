@@ -582,6 +582,20 @@ class Index:
                 AND NOT (candidate.kind='lrc' AND coalesce(json_extract(candidate.payload,'$.manual'),0)=1))
         """)
         lyrics_guard = lyrics_guard.format(pending_imports=pending_imports)
+        priority_args = ()
+        if not local_reference and not night_lrc and {"lyrics", "lrc", "lrc_words"}.intersection(kinds):
+            # A committed artist request reserves the next provider turn.
+            # Test it in the same transaction as all other task admissions.
+            lyrics_guard += """
+                AND (candidate.kind NOT IN ('lyrics','lrc','lrc_words')
+                    OR json_extract(candidate.payload,'$.manual')=1
+                    OR NOT EXISTS (
+                        SELECT 1 FROM tasks a WHERE a.kind='import_lyrics'
+                        AND json_extract(a.payload,'$.manual') IS NOT NULL
+                        AND (a.state='running'
+                             OR (a.state IN ('queued','suspended','temporary') AND a.due<=?))))
+            """
+            priority_args = (now,)
         state_guard = NIGHT_LRC_STATE if night_lrc else "candidate.state IN ('queued','suspended','temporary')"
         track_guard = NIGHT_LRC_TRACK if night_lrc else ""
         with self.db() as db:
@@ -600,10 +614,13 @@ class Index:
                     {lyrics_guard}
                     AND (? OR candidate.kind!='codex' OR json_extract(candidate.payload,'$.manual')=1
                          OR json_extract(candidate.payload,'$.kind') IN ('adapter','import_patch'))
-                    ORDER BY max(10,candidate.priority-cast((?-candidate.due)/86400 AS INTEGER)),
+                    ORDER BY CASE WHEN ? THEN coalesce(json_extract(candidate.payload,'$.manual_at'),0)
+                                                  ELSE 0 END DESC,
+                             max(10,candidate.priority-cast((?-candidate.due)/86400 AS INTEGER)),
                              candidate.due,candidate.subject LIMIT 1)
                 RETURNING *
-            """, (now, *arguments, *kinds, *avoid, now, high, manual_only, codex_auto, now)).fetchone()
+            """, (now, *arguments, *kinds, *avoid, now, high, manual_only, *priority_args,
+                  codex_auto, manual_only, now)).fetchone()
             if bucket and task is not None:
                 self.reserve(db, bucket, day, now, gap)
             return task

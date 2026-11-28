@@ -256,6 +256,7 @@ class Maintenance:
                     self.import_lyrics_preempted = True
                     cancel.set()
         self.lyrics_wake.set()
+        self.wake.set()
 
     def artist_lyrics_live(self, subjects):
         with self.lock:
@@ -1100,34 +1101,43 @@ class Maintenance:
                 or (kind != IMPORT_LYRICS and self.priority)
                 or not self.index.work_due((kind,), now, manual_only=manual_only)):
             return False
-        if ((self.import_queue is not None and self.import_queue.pause_requested())
-                or disk_usage(self.index.root).free <= settings["reserve_gib"] * 1024**3):
+        if disk_usage(self.index.root).free <= settings["reserve_gib"] * 1024**3:
+            return False
+        if kind == IMPORT_LYRICS:
+            # A user request shares the durable lyrics lane but owns no
+            # download lease. The audio pause only drains import work.
+            task = self.index.claim((kind,), now, manual_only=True)
+            if task is not None:
+                self.execute_import_enrichment(task, None)
+                return True
+        if manual_only or (self.import_queue is not None and self.import_queue.pause_requested()):
             return False
         with (self.import_queue.activity() if self.import_queue is not None else nullcontext()) as owner:
             if owner is not None and self.import_queue.pause_requested():
                 return False
-            task = self.index.claim((kind,), now, manual_only=True) if kind == IMPORT_LYRICS else None
-            if task is None and not manual_only:
-                task = self.index.claim((kind,), now)
+            task = self.index.claim((kind,), now)
             if task is None:
                 return False
-            identity = kind, task["subject"]
-            cancel = Event()
-            with self.lock:
-                self.import_enrichment_active[identity] = cancel
-                if kind == IMPORT_LYRICS:
-                    payload = json.loads(task["payload"])
-                    self.import_lyrics_automatic = not payload.get("manual") or bool(payload.get("automatic"))
-            try:
-                self.run_import_enrichment(task, owner, cancel)
-            finally:
-                with self.lock:
-                    self.import_enrichment_active.pop(identity, None)
-                    if kind == IMPORT_LYRICS:
-                        self.import_lyrics_live.pop(task["subject"], None)
-                        self.import_lyrics_automatic = True
-                        self.import_lyrics_preempted = False
+            self.execute_import_enrichment(task, owner)
         return True
+
+    def execute_import_enrichment(self, task, owner):
+        kind, subject = task["kind"], task["subject"]
+        identity = kind, subject
+        cancel = Event()
+        with self.lock:
+            self.import_enrichment_active[identity] = cancel
+            if kind == IMPORT_LYRICS:
+                self.import_lyrics_automatic = not json.loads(task["payload"]).get("manual")
+        try:
+            self.run_import_enrichment(task, owner, cancel)
+        finally:
+            with self.lock:
+                self.import_enrichment_active.pop(identity, None)
+                if kind == IMPORT_LYRICS:
+                    self.import_lyrics_live.pop(subject, None)
+                    self.import_lyrics_automatic = True
+                    self.import_lyrics_preempted = False
 
     def run_import_enrichment(self, task, owner, cancel):
         kind = task["kind"]

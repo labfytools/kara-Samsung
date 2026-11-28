@@ -2,6 +2,8 @@
 
 ## En développement
 
+- Donner la priorité aux recherches de paroles par artiste, y compris pendant la pause des téléchargements audio.
+
 - Chercher en priorité les LRC dans l’album de l’artiste et essayer les variantes d’écriture du titre.
 
 - Porter le plafond local de LRCLIB à 40 000 requêtes par jour et la cadence maximale à 60 requêtes par minute.

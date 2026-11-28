@@ -222,6 +222,7 @@ class InventoryTests(Fixture):
         with self.index.db() as db:
             statuses = dict(db.execute("SELECT subject,state FROM tasks WHERE kind=?", (LYRICS,)))
         self.assertEqual(statuses, {importer: "queued", result[str(unindexed)]: "excluded"})
+        self.assertIsNone(self.index.claim((LYRICS,), time() + 1, manual_only=True))
         self.assertEqual(schedule(self.index, [unindexed])[LYRICS], [result[str(unindexed)]])
         with self.index.db() as db:
             self.assertEqual(db.execute("SELECT state FROM tasks WHERE subject=?",
@@ -678,6 +679,52 @@ class QueueTests(Fixture):
         self.assertTrue(lyrics.is_set())
         self.assertTrue(owner.lyrics_wake.is_set())
         self.assertTrue(owner.import_lyrics_preempted)
+
+    def test_selected_artist_goes_first_while_audio_imports_are_paused(self):
+        from _kara_import_queue import ImportQueue
+        from _parole_import_enrichment import COVER, LYRICS, queue_lyrics
+
+        queue = ImportQueue(self.base / "state", self.root)
+        queue.configure(paused=True)
+        owner = Maintenance(self.root, None, state=self.base / "state", import_queue=queue)
+        self.addCleanup(owner.close)
+        index = owner.index
+        now = time()
+        for kind in ("lyrics", "lrc", "lrc_words", LYRICS, COVER):
+            index.enqueue(kind, "automatic", "fixture", now=now - 2)
+        with index.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            with patch("_parole_import_enrichment.time", return_value=now - 2):
+                old = queue_lyrics(index, db, ["/older"], manual="previous")["/older"]
+            with patch("_parole_import_enrichment.time", return_value=now - 1):
+                selected = queue_lyrics(index, db, ["/selected"], manual="selected")["/selected"]
+        now += 1
+        automatic_lookup = ("lyrics", "lrc", "lrc_words")
+        self.assertIsNone(index.claim(automatic_lookup, now))
+        ran = []
+
+        def enrich(task, lease, stop):
+            ran.append(task["subject"])
+            self.assertIsNone(lease)
+            self.assertFalse(stop())
+            self.assertEqual(queue.pause_state(), "paused")
+            self.assertIsNone(index.claim(automatic_lookup, now))
+            return "done", "fixture", 0
+
+        owner.enrich_import = enrich
+        with patch("_parole_maintenance.disk_usage", return_value=SimpleNamespace(free=50 * 1024**3)):
+            self.assertTrue(owner.tick_import_enrichment(index.settings(), now))
+            self.assertEqual(ran, [selected])
+            self.assertIsNone(index.claim(automatic_lookup, now))
+            self.assertTrue(owner.tick_import_enrichment(index.settings(), now))
+            self.assertEqual(ran, [selected, old])
+            self.assertFalse(owner.tick_import_enrichment(index.settings(), now))
+            self.assertFalse(owner.tick_import_enrichment(index.settings(), now, COVER))
+        with index.db() as db:
+            states = {(row["kind"], row["subject"]): row["state"] for row in db.execute("SELECT * FROM tasks")}
+        self.assertEqual(states[LYRICS, "automatic"], "queued")
+        self.assertEqual(states[COVER, "automatic"], "queued")
+        self.assertEqual(index.claim(automatic_lookup, now)["subject"], "automatic")
 
     def test_import_cover_settles_while_lyrics_worker_waits(self):
         owner = Maintenance(self.root, None, state=self.base / "state", background=True)

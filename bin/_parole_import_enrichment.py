@@ -17,6 +17,7 @@ LRC_QUOTA_RETRY = "quota LRC · reprise automatique"
 def queue_lyrics(index, db, paths, *, manual=None, versions=None):
     # Sharing is based on the files inside a batch, even when an import
     # completes with a larger selection or an artist request overlaps it.
+    requested = time() if manual is not None else None
     active = {}
     for row in db.execute("""SELECT t.subject,t.payload,j.value AS path
         FROM tasks t,json_each(t.payload,'$.paths') j WHERE t.kind=?
@@ -31,9 +32,9 @@ def queue_lyrics(index, db, paths, *, manual=None, versions=None):
         elif manual is not None:
             if not data.get("manual"):
                 data["automatic"] = True
-            data["manual"] = manual
+            data.update(manual=manual, manual_at=requested)
             db.execute("""UPDATE tasks SET priority=min(priority,12),due=min(due,?),payload=?
-                          WHERE kind=? AND subject=?""", (time(), document(data), LYRICS, subject))
+                          WHERE kind=? AND subject=?""", (requested, document(data), LYRICS, subject))
     remaining = [path for path in paths if path not in active]
     result = {path: choice[0] for path, choice in active.items()}
     if manual is None and versions is not None and remaining:
@@ -52,7 +53,7 @@ def queue_lyrics(index, db, paths, *, manual=None, versions=None):
         subject = encoded_key(LYRICS, batch)
         payload = {"paths": batch}
         if manual is not None:
-            payload["manual"] = manual
+            payload.update(manual=manual, manual_at=requested)
         previous = db.execute("SELECT state,payload FROM tasks WHERE kind=? AND subject=?", (LYRICS, subject)).fetchone()
         # An automatic receipt is idempotent. An explicit search may retry
         # a settled batch, and an import may take over a cancelled manual one.
@@ -118,6 +119,11 @@ def queue_artist(index, artist, request):
 def cancel_artist(index, request):
     with index.db() as db:
         # An import that joined the request continues to own the batch.
+        # Remove its manual priority so a paused import cannot admit it later.
+        db.execute("""UPDATE tasks SET payload=json_remove(payload,'$.manual','$.manual_at'),
+            priority=max(priority,15) WHERE kind=? AND json_extract(payload,'$.manual')=?
+            AND json_extract(payload,'$.automatic')=1
+            AND state IN ('queued','running','temporary','suspended')""", (LYRICS, request))
         return [row[0] for row in db.execute("""UPDATE tasks SET state='excluded',
             detail='recherche annulée',updated=? WHERE kind=?
             AND json_extract(payload,'$.manual')=? AND coalesce(json_extract(payload,'$.automatic'),0)=0
