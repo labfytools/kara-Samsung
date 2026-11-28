@@ -2,6 +2,7 @@
 
 ## En développement
 
+- Afficher les recherches de LRC en cours et les réceptions audio au-dessus du journal de maintenance.
 - Rétablir le journal en direct sous le bilan des LRC de la session.
 - Limiter le panneau de maintenance aux LRC téléchargés pendant la dernière session et aux sources qui les ont fournis.
 - Afficher en parallèle les débits et la vérification USB ainsi que l’indexation Android, avec un bilan des temps par phase dans la console.
