@@ -1,5 +1,5 @@
 """Ordonnanceur de maintenance rattaché au propriétaire GTK du service Kara."""
-from collections import deque
+from collections import Counter, deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import nullcontext
 from logging import Logger
@@ -169,7 +169,7 @@ class Maintenance:
         self.import_enrichment_active = {}
         self.import_activity = (0, 0)
         self.next_enrichment_delivery = 0.
-        self.import_lyrics_stats = None
+        self.lrc_downloads = Counter()
         self.import_lyrics_live = {}
         self.import_lyrics_automatic = True
         self.import_lyrics_preempted = False
@@ -713,6 +713,18 @@ class Maintenance:
                               info=document(details), **changes)
         self.changed()
 
+    def record_lrc_download(self, source):
+        if not source or source in ("Strawberry", LOCAL_SOURCE):
+            return
+        # Count published external sidecars and verified word-timed variants
+        # across maintenance and import workers, even with GTK hidden.
+        with self.lock:
+            self.lrc_downloads[source] += 1
+
+    def lrc_session_summary(self):
+        with self.lock:
+            return sum(self.lrc_downloads.values()), tuple(sorted(self.lrc_downloads))
+
     def do_song(self, task, result):
         identity, kind = task["subject"], task["kind"]
         song = self.index.song(identity)
@@ -728,6 +740,8 @@ class Maintenance:
             # The child already delivered the verified file to V2. Network
             # settlement accounts for the result without waiting on inventory.
             self.index_wake.set()
+            if kind == "lrc":
+                self.record_lrc_download(provider)
             if provider == LOCAL_SOURCE:
                 self.journal.emit(kind.upper(), f"Référence PCM locale intégrée · {song['title']}")
                 return "done", "référence PCM locale", 0
@@ -823,6 +837,7 @@ class Maintenance:
             if outcome in ("limited", "unavailable", "network", "temporary"):
                 return "temporary", outcome, min(DAY, 120 * 2**min(task["attempts"], 9))
             if outcome == "found":
+                self.record_lrc_download(value["source"])
                 self.journal.emit("LRC", "Version mot à mot vérifiée")
             return ("review" if outcome in ("not_found", "ambiguous", "invalid") else
                     "excluded" if outcome == "excluded" else "done"), outcome, 0
@@ -939,6 +954,8 @@ class Maintenance:
         def update(event):
             if event.get("event") == "activity":
                 self.import_activity = event["lyrics"], event["lrc"]
+            elif event.get("event") == "lrc-published":
+                self.record_lrc_download(event["source"])
             elif event.get("event") in ("track-start", "track-result"):
                 with self.lock:
                     self.import_lyrics_live.setdefault(subject, {})[event["path"]] = event.get("result")
@@ -961,7 +978,6 @@ class Maintenance:
                         value["tracks"][path]["lrc_retry_at"] = due
                     if requeued:
                         self.wake.set()
-                self.import_lyrics_stats = value
                 self.index.review("import_lyrics_metrics", subject, "measured", value)
                 self.journal.emit("LYRICS", f"{value['lyrics'].get('found', 0)} textes · "
                                   f"{value['lrc'].get('found', 0)} LRC · {value['seconds']:.2f} s · "

@@ -2,6 +2,8 @@
 
 ## En développement
 
+- Limiter le panneau de maintenance aux LRC téléchargés pendant la dernière session et aux sources qui les ont fournis.
+
 - Réexaminer les LRC ligne par ligne avec la file persistante et afficher les versions d’origine mot à mot compatibles avec le fichier local.
 
 - Privilégier les LRC d’origine avec des repères mot à mot exploitables et garder le premier LRC à la ligne compatible en repli.

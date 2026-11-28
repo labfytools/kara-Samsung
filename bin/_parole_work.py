@@ -266,6 +266,12 @@ def import_enrichment(index, kind, subject, report):
         # The receiving index coalesces these notices. Each verified file
         # becomes eligible even while another lookup in the batch is blocked.
         index.notify([path], mask, proofs={str(path): proof} if proof else None)
+        reference = (proof or {}).get("references", {}).get(".lrc")
+        if reference and reference["external"]:
+            # Report the committed file while the batch is running, so a
+            # later pause never depends on the final batch totals for credit.
+            with activity_lock:
+                report(dict(event="lrc-published", source=reference["provider"]))
 
     def activity(synced, delta):
         with activity_lock:
