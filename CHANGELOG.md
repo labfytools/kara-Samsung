@@ -2,6 +2,7 @@
 
 ## En développement
 
+- Porter le plafond local de LRCLIB à 40 000 requêtes par jour et la cadence maximale à 60 requêtes par minute.
 - Envoyer l’identifiant public de Parole pour bénéficier du quota client enregistré de LRCLIB.
 - Importer un fichier LRC local depuis les détails d’un morceau en conservant son minutage d’origine.
 - Référencer Lyricsify dans les sources de LRC pour la consultation manuelle.

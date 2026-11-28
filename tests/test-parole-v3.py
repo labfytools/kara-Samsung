@@ -27,7 +27,8 @@ from _parole_codex import authenticate, daily_slot, validate
 from _parole_index import SIDECAR, Index, inventory, encoded_key, reference_proof, revision
 from _parole_maintenance import Journal, Maintenance
 from _parole_process import Interrupted, run
-from _parole_sources import LyricsEndpoint, discover, external_ips, public_url, seed, controls, validate_endpoint
+from _parole_sources import (LRCLIB_DAILY_REQUESTS, LyricsEndpoint, discover, external_ips,
+                             public_url, seed, controls, validate_endpoint)
 from _parole_work import lyrics_engine, save_correction
 
 ARTIST = "aaaaaaaa-0000-0000-0000-000000000001"
@@ -640,9 +641,10 @@ class SourceTests(Fixture):
         connection = Mock()
         connection.getresponse.return_value.status = 404
         with patch("_parole_sources.request_slot", return_value=nullcontext()), patch(
-                "_parole_sources.wait_service"), patch(
+                "_parole_sources.wait_service") as gate, patch(
                 "_parole_sources.https_connection", return_value=nullcontext(connection)):
-            self.assertIsNone(fetch("https://lrclib.net/api/search?q=hello"))
+            self.assertIsNone(fetch("https://lrclib.net/api/search?q=hello", interval=0))
+            gate.assert_called_once_with("lrclib.net", 1, max_wait=5)
             self.assertIsNone(fetch("https://lrclib.net.example.org/api/search?q=hello"))
         official, other = connection.request.call_args_list
         self.assertEqual(official.kwargs["headers"]["Lrclib-App-Id"], LRCLIB_APP_ID)
@@ -723,7 +725,8 @@ class SourceTests(Fixture):
         owner.output = Mock(wraps=owner.output)
         with self.index.db() as db:
             db.execute("""INSERT INTO daily_usage(bucket,day,used)
-                          SELECT 'provider:'||id,date('now','localtime'),CASE WHEN id='LRCLIB' THEN 2000 ELSE 200 END FROM sources""")
+                          SELECT 'provider:'||id,date('now','localtime'),CASE WHEN id='LRCLIB' THEN ? ELSE 200 END
+                          FROM sources""", (LRCLIB_DAILY_REQUESTS,))
         settings = owner.current_settings = self.index.settings()
         self.index.enqueue("lrc", second["id"], "fixture")
         kinds = owner.network_kinds(settings, time())
@@ -802,7 +805,8 @@ class SourceTests(Fixture):
                 if not available:
                     with self.index.db() as db:
                         db.execute("""INSERT INTO daily_usage(bucket,day,used)
-                                      SELECT 'provider:'||id,date('now','localtime'),CASE WHEN id='LRCLIB' THEN 2000 ELSE 200 END FROM sources""")
+                                      SELECT 'provider:'||id,date('now','localtime'),CASE WHEN id='LRCLIB' THEN ? ELSE 200 END
+                                      FROM sources""", (LRCLIB_DAILY_REQUESTS,))
                 settings = owner.current_settings = self.index.settings()
                 kinds = owner.network_kinds(settings, time())
                 self.assertEqual("lrc" in kinds, available)
@@ -902,7 +906,7 @@ class SourceTests(Fixture):
     def test_lyrics_quota_skips_network_but_keeps_local_text_provider_distinct(self):
         from _parole_sources import configure_limits, provider_limits, ready_categories
         seed(self.index)
-        self.assertEqual(provider_limits({"host": "lrclib.net"}), (2000, 2))
+        self.assertEqual(provider_limits({"host": "lrclib.net"}), (40_000, 1))
         self.assertEqual(provider_limits({"host": "musicbrainz.org"}), (200, 0))
         with self.index.db() as db:
             db.execute("UPDATE sources SET state='disabled' WHERE id NOT IN ('LRCLIB','LyricDown')")
@@ -918,6 +922,25 @@ class SourceTests(Fixture):
             with self.assertRaises(engine.ServiceUnavailable):
                 clients.find("Chanson", "Groupe", "Album", 30, "Groupe", synced=False,
                              registry=self.index, strict=True)
+
+    def test_lrclib_limits_preserve_overrides_and_bound_the_request_cadence(self):
+        from _parole_sources import configure_limits, provider_policy, wait_provider
+
+        seed(self.index)
+        self.assertEqual(lyrics_engine().LrcLib().gate.interval, 1)
+        configure_limits(self.index, "LRCLIB", 40_000, 1)
+        self.assertEqual(provider_policy(self.index, "LRCLIB"), (40_000, 1))
+        # Older versions let users store zero. The registered client's floor
+        # still applies when that configuration is loaded.
+        configure_limits(self.index, "LRCLIB", 300, 0)
+        with patch("_parole_sources.wait_service") as gate:
+            wait_provider(self.index, "LRCLIB", "lrclib.net", .75)
+            gate.assert_called_once_with("lrclib.net", 1, max_wait=5)
+        with self.assertRaises(ValueError):
+            configure_limits(self.index, "LRCLIB", 40_001, 1)
+        with self.assertRaises(ValueError):
+            configure_limits(self.index, "MusicBrainz", 2001, 1)
+        self.assertEqual(provider_policy(self.index, "LRCLIB"), (300, 1))
 
     def test_provider_quotas_and_intervals_are_independent(self):
         from _parole_sources import ProviderUnavailable, configure_limits, wait_provider

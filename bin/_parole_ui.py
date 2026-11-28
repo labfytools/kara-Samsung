@@ -18,7 +18,8 @@ from _parole_index import key, document, encoded_key, sidecar
 from _parole_import_metrics import LOOKUP, STARTUP, SUCCEEDED, THROUGHPUT, TOTAL, snapshot as import_metrics
 from _parole_offer import AUTOMATIC, STRATEGIES
 from _parole_music_registry import set_alias
-from _parole_sources import LYRICSIFY_URL, configure_limits, controls, provider_limits
+from _parole_sources import (LRCLIB_MIN_INTERVAL, LYRICSIFY_URL, configure_limits, controls,
+                             max_daily_requests, provider_limits)
 from _parole_resources import GIB
 from _parole_work import import_local_lrc, save_correction
 
@@ -1667,8 +1668,9 @@ class ParoleView:
         window = Gtk.Window(title=f"Limites · {source['name']}", transient_for=self.settings_dialog,
                             modal=True, destroy_with_parent=True, default_width=520)
         panel = box(css_classes=["panel-content"])
-        daily_spin = Gtk.SpinButton.new_with_range(0, 2000, 1)
-        seconds_spin = Gtk.SpinButton.new_with_range(0, 300, 1)
+        daily_spin = Gtk.SpinButton.new_with_range(0, max_daily_requests(config), 1)
+        minimum = LRCLIB_MIN_INTERVAL if config.get("host") == "lrclib.net" else 0
+        seconds_spin = Gtk.SpinButton.new_with_range(minimum, 300, 1)
         for label, spin, value in (("Requêtes HTTP de maintenance par jour", daily_spin, daily),
                                    ("Intervalle minimal (secondes)", seconds_spin, seconds)):
             line = box(Gtk.Orientation.HORIZONTAL)

@@ -47,6 +47,8 @@ HOST = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z
 PATH = re.compile(r"/[a-zA-Z0-9_/-]{0,200}")
 MAX_RESPONSE = 1_000_000
 DEFAULT_REQUESTS = 200
+LRCLIB_DAILY_REQUESTS = 40_000
+LRCLIB_MIN_INTERVAL = 1
 RECENT_SOURCE_LIMIT = 128
 RECENT_SOURCE_KIND = "source_latency_samples"
 SOURCE_OUTCOMES = frozenset(("found", "absent", "error", "ambiguous", "different_edition"))
@@ -72,29 +74,32 @@ def request_slot(host, timeout):
         yield
 
 
+def max_daily_requests(config):
+    return LRCLIB_DAILY_REQUESTS if config.get("host") == "lrclib.net" else 2000
+
+
 def provider_limits(config):
     limits = config.get("rate", {})
-    # LRCLIB's remote allowance is per minute. Bound Parole's daily requests
-    # locally and default to a conservative 30 requests per minute.
-    # Explicit user settings and the transport's Retry-After still win.
-    lrclib = config.get("host") == "lrclib.net"
-    daily = limits.get("daily", 2000 if lrclib else DEFAULT_REQUESTS)
-    seconds = limits.get("seconds", 2 if lrclib else 0)
-    if type(daily) is not int or not 0 <= daily <= 2000 or type(seconds) is not int or not 0 <= seconds <= 300:
+    # Keep the registered client's local pace below the remote per-IP limit.
+    # Accept legacy settings of zero seconds and apply the floor when reading them.
+    minimum = LRCLIB_MIN_INTERVAL if config.get("host") == "lrclib.net" else 0
+    daily = limits.get("daily", LRCLIB_DAILY_REQUESTS if minimum else DEFAULT_REQUESTS)
+    seconds = limits.get("seconds", minimum)
+    if (type(daily) is not int or not 0 <= daily <= max_daily_requests(config)
+            or type(seconds) is not int or not 0 <= seconds <= 300):
         raise ValueError("Limites de recherche fournisseur invalides")
-    return daily, seconds
+    return daily, max(seconds, minimum)
 
 
 def configure_limits(index, identity, daily, seconds):
-    limits = {"daily": daily, "seconds": seconds}
-    provider_limits({"rate": limits})
     with index.db() as db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT config FROM sources WHERE id=?", (identity,)).fetchone()
         if not row:
             raise ValueError("Fournisseur inconnu")
         config = json.loads(row[0])
-        config["rate"] = limits
+        config["rate"] = {"daily": daily, "seconds": seconds}
+        provider_limits(config)
         db.execute("UPDATE sources SET config=? WHERE id=?", (document(config), identity))
 
 
@@ -266,6 +271,8 @@ def https_connection(host, timeout):
 
 def fetch(url, *, interval=1.2, accept="application/json", registry=None, provider=None, validation=False):
     parts = public_url(url)
+    if parts.hostname == "lrclib.net":
+        interval = max(interval, LRCLIB_MIN_INTERVAL)
     try:
         with request_slot(parts.hostname, 5):
             return fetch_response(parts, interval, accept, registry, provider, validation)
