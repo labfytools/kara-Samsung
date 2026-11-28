@@ -1032,9 +1032,11 @@ def save_lyrics(path, version, tags, lyrics, publication_root=None, *, published
         return current
 
 
-def save_lrc(path, lyrics):
-    with NamedTemporaryFile(dir=path.parent, prefix=".paroles-", mode="w", encoding="utf-8") as draft:
-        draft.write(lyrics + "\n")
+def save_lrc(path, lyrics, *, original=False):
+    # The existing exclusive publication also accepts a selected LRC with
+    # its original UTF-8 bytes, including its line endings and BOM.
+    with NamedTemporaryFile(dir=path.parent, prefix=".paroles-", mode="wb") as draft:
+        draft.write((lyrics if original else lyrics + "\n").encode("utf-8"))
         draft.flush()
         os.fsync(draft.fileno())
         share_file(draft.name, path)

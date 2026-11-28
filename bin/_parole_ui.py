@@ -20,7 +20,7 @@ from _parole_offer import AUTOMATIC, STRATEGIES
 from _parole_music_registry import set_alias
 from _parole_sources import LYRICSIFY_URL, configure_limits, controls, provider_limits
 from _parole_resources import GIB
-from _parole_work import save_correction
+from _parole_work import import_local_lrc, save_correction
 
 PAGE = 80
 STATES = {"absent": "Absent", "prêt": "Prêt", "partiel": "Partiel", "externe": "Externe",
@@ -889,10 +889,60 @@ class ParoleView:
         editbar.append(edit)
         editbar.append(save)
         editbar.append(cancel)
+
+        def choose_lrc(action):
+            if view.get_editable():
+                status.set_text("Enregistre ou annule la correction en cours.")
+                return
+            chooser = Gtk.FileChooserNative.new("Choisir un fichier LRC", window, Gtk.FileChooserAction.OPEN,
+                                                "Importer", "Annuler")
+            chooser.set_modal(True)
+            allowed = Gtk.FileFilter(name="Fichiers LRC")
+            allowed.add_suffix("lrc")
+            chooser.add_filter(allowed)
+
+            def complete(future):
+                # The write may finish after the details dialog was closed.
+                # Always wake the index on success and update only a live UI.
+                try:
+                    future.result()
+                except (OSError, ValueError, sqlite3.Error) as error:
+                    message = str(error)
+                else:
+                    self.maintenance.index_wake.set()
+                    message = "LRC importé"
+                    if window.get_visible():
+                        forms.set_selected(1)
+                if window.get_visible():
+                    action.set_sensitive(True)
+                    reload_text()
+                    status.set_text(message)
+                return GLib.SOURCE_REMOVE
+
+            def selected(dialog, response):
+                chosen = dialog.get_file() if response == Gtk.ResponseType.ACCEPT else None
+                dialog.destroy()
+                if response != Gtk.ResponseType.ACCEPT or not window.get_visible():
+                    return
+                if chosen is None or (local := chosen.get_path()) is None:
+                    status.set_text("Sélectionne un fichier LRC sur le disque local.")
+                    return
+                action.set_sensitive(False)
+                edit.set_sensitive(False)
+                forms.set_sensitive(False)
+                status.set_text("Import du LRC en cours…")
+                self.control.tag_reader.submit(import_local_lrc, self.index, identity, local,
+                                               expected_audio=row["token"]).add_done_callback(
+                    lambda future: GLib.idle_add(complete, future))
+
+            chooser.connect("response", selected)
+            chooser.show()
+
+        panel.append(button("Importer un LRC…", choose_lrc, halign=Gtk.Align.START))
         if draft and draft["plain"]:
             def load_draft(_):
                 nonlocal draft_format
-                if view.get_editable():
+                if view.get_editable() or not forms.get_sensitive():
                     status.set_text("Enregistre ou annule la correction en cours.")
                     return
                 suffix = ".lrc" if forms.get_selected() else ".txt"

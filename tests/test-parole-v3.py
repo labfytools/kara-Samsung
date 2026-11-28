@@ -143,6 +143,37 @@ class InventoryTests(Fixture):
         self.assertEqual(result, ("found", "found"))
         self.assertEqual(len(published), 2)
 
+    def test_manual_lrc_file_preserves_utf8_bytes_and_existing_sidecar(self):
+        from _parole_work import import_local_lrc
+
+        audio = self.audio()
+        original_audio = audio.read_bytes()
+        self.scan()
+        song, = self.songs()
+        source = self.base / "Téléchargé.LRC"
+        target = audio.with_suffix(".lrc")
+        source.write_text("[00:40.00]Hors durée\n")
+        with self.assertRaisesRegex(ValueError, "Minutage LRC invalide"):
+            import_local_lrc(self.index, song["id"], source, expected_audio=song["token"])
+        self.assertFalse(target.exists())
+        raw = b"\xef\xbb\xbf[ar:Fixture]\r\n[00:01.00]<00:01.00>Bonjour\r\n"
+        source.write_bytes(raw)
+        with self.assertRaisesRegex(ValueError, "morceau a changé"):
+            import_local_lrc(self.index, song["id"], source, expected_audio="autre version")
+        import_local_lrc(self.index, song["id"], source, expected_audio=song["token"])
+        self.assertEqual(target.read_bytes(), raw)
+        self.assertEqual(audio.read_bytes(), original_audio)
+        _, events = self.index.events(time() + 2)
+        self.scan(events=events)
+        fresh = self.index.song(song["id"])
+        self.assertEqual(fresh["lrc"], "local")
+        self.assertEqual(json.loads(fresh["info"])["lrc_provider"], "Import manuel")
+
+        source.write_text("[00:01.00]Autre fichier\n")
+        with self.assertRaisesRegex(ValueError, "existe déjà"):
+            import_local_lrc(self.index, song["id"], source, expected_audio=fresh["token"])
+        self.assertEqual(target.read_bytes(), raw)
+
     def test_manual_correction_in_lexicon_is_bound_to_sidecar_and_audio(self):
         from _parole_lexicon import records
 
@@ -1329,6 +1360,30 @@ class GtkTests(Fixture):
         rows = [events.get_item(i) for i in range(events.get_n_items())]
         self.assertIn(fixture, rows)
         self.assertTrue(any(row.data[1:] == ("SYNC", "INFO", "Nouvel événement de la fixture") for row in rows))
+        fresh_row = next(view.songs.get_item(i).data for i in range(view.songs.get_n_items())
+                         if view.songs.get_item(i).data["path"] == str(fresh))
+        view.details(fresh_row)
+        fresh_dialog = next(dialog for dialog in Gtk.Window.get_toplevels()
+                            if dialog.get_transient_for() is window and dialog.get_title() == fresh_row["title"])
+        self.addCleanup(fresh_dialog.destroy)
+        import_lrc = next(widget for widget in descendants(fresh_dialog)
+                          if isinstance(widget, Gtk.Button) and widget.get_label() == "Importer un LRC…")
+        source = self.base / "local.lrc"
+        source.write_text("[00:01.00]Paroles importées\n")
+        chooser = Mock()
+        chooser.get_file.return_value = Gio.File.new_for_path(str(source))
+        with patch.object(Gtk.FileChooserNative, "new", return_value=chooser):
+            import_lrc.emit("clicked")
+        chooser.show.assert_called_once()
+        chooser.connect.call_args.args[1](chooser, Gtk.ResponseType.ACCEPT)
+        deadline = monotonic() + 4
+        while not any(isinstance(widget, Gtk.Label) and widget.get_text() == "LRC importé"
+                      for widget in descendants(fresh_dialog)):
+            self.assertLess(monotonic(), deadline, "L’import LRC n’est pas revenu dans GTK")
+            if not context.iteration(False):
+                sleep(.005)
+        self.assertEqual(fresh.with_suffix(".lrc").read_bytes(), source.read_bytes())
+
         with patch.object(window, "receiver", SimpleNamespace(https_listener=True, secure_tv_seen=__import__("time").monotonic())):
             view.update_tv()
             self.assertTrue(view.tv.has_css_class("tv-ok"))

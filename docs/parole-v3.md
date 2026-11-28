@@ -4,6 +4,8 @@ Parole ouvre le tableau de bord de la bibliothèque. L’en-tête donne accès �
 
 Dans la colonne **Titre**, le bouton **+** donne la priorité à la recherche de LRC pour un morceau sans LRC. La demande rejoint la file de maintenance, avec les fournisseurs et délais déjà configurés.
 
+Dans **Détails**, **Importer un LRC…** associe un fichier .lrc local en UTF-8 au morceau affiché. Parole vérifie que le fichier contient des repères lisibles et qu’ils sont compatibles avec la durée connue. La publication conserve les octets d’origine et protège tout LRC déjà associé.
+
 ## Synchronisation USB
 
 Le bouton **Synchroniser** indique l’état du téléphone et ouvre le dialogue Labfy. Parole cherche `scripts/labfy-sync` dans le dépôt voisin `labfy-music-manager`. La variable `LABFY_MUSIC_MANAGER` permet d’indiquer son chemin absolu. Le dossier Android se règle depuis le dialogue ou dans **Paramètres → Général**.
