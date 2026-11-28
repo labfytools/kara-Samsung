@@ -9,7 +9,7 @@ from fcntl import LOCK_EX, LOCK_NB, flock
 from html import unescape
 from html.parser import HTMLParser
 from hashlib import sha256
-from itertools import groupby, islice
+from itertools import chain, groupby, islice
 import json
 from math import isfinite
 import os
@@ -49,6 +49,7 @@ MAX_RESPONSE = 2 * 1024 * 1024
 TRACK_WORKERS = 4
 MAX_LRC_SEARCHES = 8
 LRC_SEARCH_VERSION = 2
+LRCLIB_SEARCH_VERSION = 3
 
 
 class ServiceUnavailable(Exception):
@@ -308,8 +309,8 @@ class LrcLib:
             exact["album_name"] = album
         record = self.get("get", **exact)
         scores = []
-        def assess(record):
-            score = recording_score(record, *signature, isrc=code, synced=synced,
+        def assess(record, *, variants=False):
+            score = recording_score(record, *signature, isrc=code, synced=synced, title_variants=variants,
                                     on_reject=lambda item, reason: observe(
                                         item, transcript(item, duration, synced, original_lrc=original_lrc), reason))
             if score is None:
@@ -332,8 +333,11 @@ class LrcLib:
             if result is not None:
                 return result
 
-        for label, credit, edition in lyric_queries(title, artist, album, album_artist,
-                                                   timed=synced)[:MAX_LRC_SEARCHES]:
+        base, _ = split_feature(clean_title(without_track_number(title)))
+        primary, _ = artist_parts(title, artist, album_artist)
+        broad = lyric_queries(title, artist, album, album_artist)
+        for label, credit, edition in islice(lrclib_queries(title, base, artist, primary, album, broad),
+                                              MAX_LRC_SEARCHES):
             query = {"track_name": label, "artist_name": credit}
             if edition:
                 query["album_name"] = edition
@@ -345,14 +349,18 @@ class LrcLib:
                 self.failure = error
                 break
             for record in records[:20] if isinstance(records, list) else ():
-                assess(record)
+                assess(record, variants=True)
             if scores:
                 # Once discovery yields competing top candidates, keep the
                 # conflict and move to an independent provider.
-                best = max(score for score, _, _ in scores)
-                contenders = [(text, record) for score, text, record in scores if score == best]
-                editions = {record.get("albumName") for _, record in contenders}
-                if synced or edition or album in editions or result is not None:
+                # A filtered query may still return other albums. Keep
+                # those plain-text hits as fallback while checking the edition.
+                on_album = [item for item in scores
+                            if album and title_key(item[2].get("albumName")) == title_key(album)]
+                if synced or on_album or (not edition and result is not None):
+                    eligible = on_album or scores
+                    best = max(score for score, _, _ in eligible)
+                    contenders = [(text, record) for score, text, record in eligible if score == best]
                     return choose_transcript(contenders, synced, getattr(self, "strict", False))
                 result = scores[0][1]
         if scores:
@@ -928,7 +936,9 @@ class LyricsSources:
             if registry and name not in providers:
                 continue
             row = providers.get(name)
-            search_version = LRC_SEARCH_VERSION + int(name == UNISON)
+            search_version = (LRCLIB_SEARCH_VERSION if name == "LRCLIB"
+                              else LRC_SEARCH_VERSION + int(name == UNISON))
+            versioned_absence = name == "LRCLIB" or (synced and original_lrc)
             identity = cache_identity(name, (*signature, code), synced,
                                       local_text if name == "LyricDown" else "",
                                       strict, row["config"], original_lrc=original_lrc) if row is not None else None
@@ -939,7 +949,7 @@ class LyricsSources:
             try:
                 with lookup_slot(registry, lock_key) if lock_key else nullcontext():
                     hit, result = cached(registry, identity) if identity and not refresh else (False, None)
-                    if (hit and synced and original_lrc and result["text"] is None
+                    if (hit and versioned_absence and result["text"] is None
                             and result.get("metadata", {}).get("search_version") != search_version):
                         hit = False
 
@@ -987,7 +997,7 @@ class LyricsSources:
                         entries.extend(dict(item, provider=name) for item in candidates)
                         if identity:
                             if not error and not conflict:
-                                if synced and original_lrc and result["text"] is None:
+                                if versioned_absence and result["text"] is None:
                                     result["metadata"]["search_version"] = search_version
                                 remember(registry, identity, result)
                             elif error:
@@ -1245,6 +1255,44 @@ def title_key(value):
     return re.sub(r"[, (]+(?:pt|part|partie)\.?\s+(\d+)\)?$", r" part \1", key)
 
 
+LRCLIB_HUNDREDS = dict(zip(
+    ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine"), range(1, 10), strict=True,
+))
+LRCLIB_HUNDREDS_PATTERN = re.compile(r"\b(" + "|".join(LRCLIB_HUNDREDS) + r") hundred\b")
+
+
+def lrclib_title_key(title):
+    # Keep all version and concert words. Normalize spelling, never trim a
+    # live or remix qualifier to make unlike recordings agree.
+    key = title_key(title)
+    key = re.sub(r"\b(\w{2,}in)'(?!\w)", r"\1g", key)
+    key = re.sub(r"(?<=\w)'(?=\w)", "", key)
+    key = re.sub(r"[^\w\s]", " ", key)
+    key = " ".join(key.split())
+    return LRCLIB_HUNDREDS_PATTERN.sub(lambda match: str(100 * LRCLIB_HUNDREDS[match[1]]), key)
+
+
+def lrclib_queries(title, base, artist, primary, album, broad):
+    # LRCLIB searches tracks, not complete artist or album listings. Use the
+    # credit and album filters before widening to the unscoped legacy queries.
+    spelling = lrclib_title_key(base)
+    hundreds = tuple(LRCLIB_HUNDREDS)
+    word_numbers = re.sub(r"\b([1-9])00\b", lambda match: hundreds[int(match[1]) - 1] + " hundred", spelling)
+    informal = re.sub(r"\b(\w{2,}in)g\b", r"\1'", spelling)
+    scoped = ((label, credit, album) for label in (base, title, spelling, word_numbers, informal)
+              for credit in (primary, artist) if album)
+    seen = set()
+    scoped_count = 0
+    for label, credit, edition in chain(scoped, broad):
+        if edition and scoped_count >= MAX_LRC_SEARCHES - 2:
+            continue
+        key = normalized(label), normalized(credit), normalized(edition)
+        if all(key[:2]) and key not in seen:
+            seen.add(key)
+            scoped_count += bool(edition)
+            yield label, credit, edition
+
+
 def artist_parts(title, artist, album_artist):
     _, featured = split_feature(title)
     listed = re.split(r"\s*(?:[,;]|\s[&+]\s|\b(?:feat|ft|featuring)\.?\s+)\s*", artist)
@@ -1272,7 +1320,7 @@ def lyric_queries(title, artist, album, album_artist, *, timed=False):
 
 
 def recording_score(record, title, artist, album, duration, album_artist, *, on_edition=None, isrc="",
-                    synced=True, on_reject=None):
+                    synced=True, on_reject=None, title_variants=False):
     if not isinstance(record, dict):
         return None
 
@@ -1292,9 +1340,16 @@ def recording_score(record, title, artist, album, duration, album_artist, *, on_
         return reject("version")
     own_title, own_feat = split_feature(clean_title(own_raw))
     their_title, their_feat = split_feature(clean_title(their_raw))
-    if not own_title or title_key(their_title) != title_key(own_title):
-        return reject("titre")
     their_album = record.get("albumName")
+    same_album = bool(album and title_key(their_album) == title_key(album))
+    same_title = bool(own_title and title_key(their_title) == title_key(own_title))
+    if not same_title:
+        # Spelling variants require the same album and the normal checks on
+        # recording version, duration and artist credit.
+        same_variant_edition = same_album and folded(their_album) == folded(album)
+        key = lrclib_title_key(own_title) if title_variants and same_variant_edition else ""
+        if not key or key != lrclib_title_key(their_title):
+            return reject("titre")
     length = record.get("duration")
     delta = abs(length - duration) if type(length) in (int, float) and 0 < length and isfinite(length) else float("inf")
     if delta > (3 if synced else max(8, duration * .05)):
@@ -1303,7 +1358,6 @@ def recording_score(record, title, artist, album, duration, album_artist, *, on_
     actual = credits(record.get("artistName")) | credits(their_feat)
     primary = credits(artist_parts(title, artist, album_artist)[0])
     full_credit = actual == expected
-    same_album = bool(album and title_key(their_album) == title_key(album))
     same_isrc = bool(isrc and actual_isrc == isrc)
     if not full_credit and not ((same_album or same_isrc) and primary and actual == primary and primary < expected):
         return reject("crédits")
@@ -1315,7 +1369,7 @@ def recording_score(record, title, artist, album, duration, album_artist, *, on_
         return reject("other-edition")
     if not synced and record.get("instrumental") is True and (not same_album or delta > 3):
         return reject("other-edition")
-    return (same_isrc, full_credit, same_album, -delta, their_title == own_title)
+    return (same_isrc, full_credit, same_album, same_title, -delta, their_title == own_title)
 
 
 def words_of(text, synced):
