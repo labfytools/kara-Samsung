@@ -9,6 +9,7 @@ import math
 import os
 from pathlib import Path
 import sqlite3
+import stat
 import subprocess
 import sys
 from threading import Lock, local
@@ -18,7 +19,7 @@ from _kara_paths import BIN, DATA, music_library
 from _kara_files import file_token
 from _musique_oz import shared_mutation
 from _parole_catalogue import check_album, check_discography, check_recording, request, MBID
-from _parole_index import SIDECAR, Index, collection_reader, document, key, reference_proof, sidecar
+from _parole_index import SIDECAR, Index, collection_reader, document, key, reference_proof, revision, sidecar
 from _parole_import_enrichment import COVER, KINDS, LYRICS, paths_for
 from _parole_import_metrics import snapshot
 from _parole_local_reference import SOURCE as LOCAL_SOURCE, local_reference
@@ -500,6 +501,46 @@ def import_lrc_candidate(index, identity, digest, expected_audio):
         if not engine.save_lrc(audio.with_suffix(".lrc"), raw, original=True):
             raise ValueError("Un LRC existe déjà pour ce morceau.")
         proof = reference_proof(audio, ".lrc", token, KUGOU, external=True)
+    index.notify([audio], SIDECAR, proofs={str(audio): proof})
+
+
+def import_local_lrc(index, identity, source, *, expected_audio):
+    source = Path(source)
+    if source.suffix.casefold() != ".lrc":
+        raise ValueError("Choisis un fichier .lrc.")
+    # Bound reads even if a selected file changes size. Non-regular files
+    # cannot block the GTK worker and symlinks cannot substitute the input.
+    with os.fdopen(os.open(source, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), "rb") as stream:
+        before = os.fstat(stream.fileno())
+        if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_LRC_BYTES:
+            raise ValueError("Fichier LRC illisible ou trop volumineux.")
+        raw = stream.read(MAX_LRC_BYTES + 1)
+        if len(raw) > MAX_LRC_BYTES or revision(before) != revision(os.fstat(stream.fileno())):
+            raise ValueError("Le fichier LRC a changé ou dépasse la taille autorisée.")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeError as error:
+        raise ValueError("Le fichier LRC doit être encodé en UTF-8.") from error
+
+    song = index.song(identity)
+    if song is None or song["token"] != expected_audio:
+        raise ValueError("Le morceau a changé. Rouvre ses détails.")
+    audio = Path(song["path"])
+    if not audio.is_relative_to(index.root) or audio.resolve(strict=True) != audio:
+        raise ValueError("Morceau hors bibliothèque.")
+    stamps = [stamp for stamp, phrase in parse_lrc(text) if phrase]
+    if "\x00" in text or not stamps or song["duration"] and stamps[-1] > song["duration"] + 3:
+        raise ValueError("Minutage LRC invalide pour ce morceau.")
+    engine = lyrics_engine()
+    with shared_mutation(index.root):
+        # The existing publisher creates an absent sidecar exclusively. Bind
+        # attribution to this exact audio and the original imported bytes.
+        token = file_token(audio)
+        if document(token) != expected_audio or audio.resolve() != audio:
+            raise ValueError("Le morceau a changé. Rouvre ses détails.")
+        if not engine.save_lrc(audio.with_suffix(".lrc"), text, original=True):
+            raise ValueError("Un LRC existe déjà pour ce morceau.")
+        proof = reference_proof(audio, ".lrc", token, "Import manuel")
     index.notify([audio], SIDECAR, proofs={str(audio): proof})
 
 

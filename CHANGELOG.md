@@ -2,6 +2,8 @@
 
 ## En développement
 
+- Importer un fichier LRC local depuis les détails d’un morceau en conservant son minutage d’origine.
+
 - Référencer Lyricsify dans les sources de LRC pour la consultation manuelle.
 
 - Ajouter un bouton dans la colonne Titre pour lancer une recherche sur un morceau sans LRC.
