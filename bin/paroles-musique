@@ -227,8 +227,10 @@ def candidate_evidence(record, text, decision):
 
 class LrcLib:
     def __init__(self):
+        from _parole_sources import LRCLIB_MIN_INTERVAL
+
         self.opener = build_opener(NoRedirect)
-        self.gate = RequestGate(0.75)
+        self.gate = RequestGate(LRCLIB_MIN_INTERVAL)
         self.answers = None
         self.edition_candidate = False
         self.candidates = []

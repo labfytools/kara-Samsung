@@ -22,7 +22,8 @@ from _parole_import_metrics import LOOKUP, STARTUP, SUCCEEDED, THROUGHPUT, TOTAL
 from _parole_lrc_credit import UNISON, load_links
 from _parole_offer import AUTOMATIC, STRATEGIES
 from _parole_music_registry import set_alias
-from _parole_sources import (KUGOU, LYRICSIFY_URL, configure_limits, controls, lyrics_rows, max_daily_requests,
+from _parole_sources import (KUGOU, LRCLIB_MIN_INTERVAL, LYRICSIFY_URL, configure_limits, controls,
+                             lyrics_rows, max_daily_requests,
                              move_lyrics_source, night_lrc_providers, provider_limits)
 from _parole_resources import GIB
 from _parole_work import import_local_lrc, import_lrc_candidate, save_correction
@@ -1862,7 +1863,8 @@ class ParoleView:
                             modal=True, destroy_with_parent=True, default_width=520)
         panel = box(css_classes=["panel-content"])
         daily_spin = Gtk.SpinButton.new_with_range(0, max_daily_requests(config), 1)
-        seconds_spin = Gtk.SpinButton.new_with_range(0, 300, 1)
+        minimum = LRCLIB_MIN_INTERVAL if config.get("host") == "lrclib.net" else 0
+        seconds_spin = Gtk.SpinButton.new_with_range(minimum, 300, 1)
         for label, spin, value in (("Requêtes HTTP de maintenance par jour", daily_spin, daily),
                                    ("Intervalle minimal (secondes)", seconds_spin, seconds)):
             line = box(Gtk.Orientation.HORIZONTAL)

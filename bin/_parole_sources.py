@@ -57,7 +57,8 @@ HOST = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z
 PATH = re.compile(r"/[a-zA-Z0-9_/-]{0,200}")
 MAX_RESPONSE = 1_000_000
 DEFAULT_REQUESTS = 200
-LRCLIB_DAILY_REQUESTS = 20_000
+LRCLIB_DAILY_REQUESTS = 40_000
+LRCLIB_MIN_INTERVAL = 1
 RECENT_SOURCE_LIMIT = 128
 RECENT_SOURCE_KIND = "source_latency_samples"
 LYRICS_STATS = "lyrics_source_statistics"
@@ -95,16 +96,15 @@ def max_daily_requests(config):
 
 def provider_limits(config):
     limits = config.get("rate", {})
-    # LRCLIB's remote allowance is per minute. Bound Parole's daily requests
-    # locally and default to a conservative 30 requests per minute.
-    # Explicit user settings and the transport's Retry-After still win.
-    lrclib = config.get("host") == "lrclib.net"
-    daily = limits.get("daily", LRCLIB_DAILY_REQUESTS if lrclib else DEFAULT_REQUESTS)
-    seconds = limits.get("seconds", 2 if lrclib else 0)
+    # Keep the registered client's local pace below the remote per-IP limit.
+    # Accept legacy settings of zero seconds and apply the floor when reading them.
+    minimum = LRCLIB_MIN_INTERVAL if config.get("host") == "lrclib.net" else 0
+    daily = limits.get("daily", LRCLIB_DAILY_REQUESTS if minimum else DEFAULT_REQUESTS)
+    seconds = limits.get("seconds", minimum)
     if (type(daily) is not int or not 0 <= daily <= max_daily_requests(config)
             or type(seconds) is not int or not 0 <= seconds <= 300):
         raise ValueError("Limites de recherche fournisseur invalides")
-    return daily, seconds
+    return daily, max(seconds, minimum)
 
 
 def configure_limits(index, identity, daily, seconds):
@@ -403,6 +403,8 @@ def https_connection(host, timeout):
 def fetch(url, *, interval=1.2, accept="application/json", registry=None, provider=None, validation=False, audit=None,
           user_agent="Parole/3 (https://github.com/labfytools/kara-Samsung)"):
     parts = public_url(url)
+    if parts.hostname == "lrclib.net":
+        interval = max(interval, LRCLIB_MIN_INTERVAL)
     event = {"type": "request", "url": url, "sent": False} if audit else None
     try:
         with request_slot(parts.hostname, 5):
