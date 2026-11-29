@@ -1609,6 +1609,33 @@ class GtkTests(Fixture):
             self.assertTrue(imports.official_download.get_visible())
             self.assertTrue(imports.download_license.get_visible())
         imports.provider.set_selected(names.index("Toutes les sources"))
+        from _parole_import_providers import youtube_track_target
+
+        album_id = "MPREb_FIXTURE"
+        album_url = "https://music.youtube.com/browse/" + album_id
+        release = {"title": "Album avec titres", "id": album_id, "url": album_url, "year": 2026}
+        results = {"id": album_id, "tracks": [{"title": "Premier", "video_id": "discoGOOD01"},
+                                              {"title": "Second", "video_id": "discoGOOD02"}]}
+        def track_list(action, value, callback):
+            self.assertEqual((action, value), ("edition", album_id))
+            callback(results)
+
+        with patch.object(imports, "search_next_catalogue", return_value=False), patch.object(
+                imports, "search", side_effect=track_list), patch.object(
+                imports, "start_queue", return_value=True) as enqueue:
+            imports.albums_found({"name": "Atelier", "artist_id": "UC" + "a" * 22, "albums": [release]})
+            choose = next(widget for widget in descendants(imports.results) if isinstance(widget, Gtk.Button)
+                          and widget.get_label() == "Titres…")
+            choose.emit("clicked")
+            selector = next(widget for widget in Gtk.Window.get_toplevels() if widget.get_title() == release["title"])
+            buttons = [widget for widget in descendants(selector) if isinstance(widget, Gtk.Button)
+                       and widget.get_label() == "Télécharger le titre et le LRC"]
+            self.assertEqual(len(buttons), 2)
+            buttons[1].emit("clicked")
+            enqueue.assert_called_once_with([("Second", youtube_track_target(album_id, 2, "discoGOOD02"))])
+            self.assertFalse(selector.get_visible())
+        imports.clear_results()
+
         facts = {"title": "Album de qualification", "artist": "Atelier", "count": 1,
                  "release_id": "b90181d2-ff52-4bfb-aeb5-f8c66c8fed25",
                  "tracks": [{"title": "Piste", "disc": 1, "number": 1, "duration": 120, "isrc": "FRABC1900001"}]}

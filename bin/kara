@@ -38,7 +38,8 @@ from _kara_import_resources import (AUDIO_PROVIDERS, CATALOGUE, MAX_DOWNLOADS, M
 from _kara_paths import BIN, DATA, catalogue_command
 from _musique_oz import (AUDIO, INBOX, SHARED_LIBRARY, album_groups, audio_file, audio_files, component,
                          grouped_path, index_file, manual_album_artist, probe, source_video)
-from _parole_import_providers import ARCHIVE, AUDIO_HOSTS, JAMENDO, YOUTUBE, archive_identifier, jamendo_identifier
+from _parole_import_providers import (ARCHIVE, AUDIO_HOSTS, JAMENDO, YOUTUBE, archive_identifier,
+                                      jamendo_identifier, youtube_track_selection)
 from _parole_import_metrics import LOOKUP, SUCCEEDED, THROUGHPUT, TOTAL, Transfer, limited, observe, snapshot
 from _parole_import_enrichment import schedule as schedule_enrichment
 from _parole_index import ARTWORK, SIDECAR, Index
@@ -540,6 +541,7 @@ class SourceTrack:
     url: str
     position: int
     album: str = ""
+    selected_edition: bool = False
 
 
 def playlist_entries(playlist, progress, snapshot):
@@ -625,6 +627,14 @@ def playlist_length(entries):
     return max(max(entries), max((count for count in advertised if type(count) is int), default=0))
 
 
+def playlist_matches_catalogue(entries, catalogue):
+    return sorted(entries) == list(range(1, len(catalogue) + 1)) and all(
+        track["id"] == entries[index].get("id")
+        or title_key(track["title"]) == title_key(entries[index].get("title"))
+        for index, track in enumerate(catalogue, 1)
+    )
+
+
 def missing_sources(item, playlist, album, recovered, snapshot):
     entries = playlist_entries(playlist, item.progress, snapshot)
     expected = playlist_length(entries)
@@ -632,11 +642,7 @@ def missing_sources(item, playlist, album, recovered, snapshot):
         item.progress.issue("Résolution de la playlist", "playlist",
                             f"YouTube a renvoyé {len(entries)} piste(s) pour {expected} positions annoncées.")
     catalogue = (album or {}).get("tracks", [])
-    aligned = sorted(entries) == list(range(1, len(catalogue) + 1)) and all(
-        track["id"] == entries[index].get("id")
-        or title_key(track["title"]) == title_key(entries[index].get("title"))
-        for index, track in enumerate(catalogue, 1)
-    )
+    aligned = playlist_matches_catalogue(entries, catalogue)
     published = known_video_ids(item.tracks)
     if not aligned:
         published.update(track["id"] for track in catalogue if track.get("path"))
@@ -687,8 +693,11 @@ def download_track(source, folder, progress):
     metadata = ["--parse-metadata", f"{position}:%(kara_index)s",
                 "--parse-metadata", "%(track_number,kara_index)s:%(meta_track)s"]
     if source.album:
+        # An explicit track selection names the album to file in, even
+        # when that same video also belongs to a single or another release.
+        album_field = "kara_album" if source.selected_edition else "album,kara_album"
         metadata += ["--parse-metadata", literal_metadata(source.album, "kara_album"),
-                     "--parse-metadata", "%(album,kara_album)s:%(meta_album)s"]
+                     "--parse-metadata", f"%({album_field})s:%(meta_album)s"]
     # yt-dlp moves a file to the visible batch only after post-processing. The
     # sorter ignores its private work directory and never publishes its drafts.
     command = [
@@ -1646,6 +1655,8 @@ def remember_youtube(item, inbox):
     if index is None or not item.tracks:
         return
     try:
+        selected = youtube_track_selection(item.url)
+        edition = f"https://music.youtube.com/browse/{selected[0]}" if selected else item.url
         with index.db() as db:
             pending = [value for value in item.tracks if not db.execute(
                 "SELECT 1 FROM canonical_references WHERE path=? AND provider=? LIMIT 1", (value, YOUTUBE)).fetchone()]
@@ -1661,7 +1672,7 @@ def remember_youtube(item, inbox):
                 track = position(tags.get("track") or tags.get("tracknumber"))
                 item.provenance.append({
                     "provider": YOUTUBE, "external_id": external, "path": value, "sha256": file_sha(target),
-                    "source": f"https://www.youtube.com/watch?v={external}", "edition_ref": item.url,
+                    "source": f"https://www.youtube.com/watch?v={external}", "edition_ref": edition,
                     "verification": "playlist", "member": f"{disc}/{track}", "tags": original_tags(tags),
                 })
             except (OSError, ValueError, subprocess.SubprocessError):
@@ -1673,7 +1684,9 @@ def remember_youtube(item, inbox):
 
 def import_album(item, root, inbox, previous, stop, seen):
     progress = item.progress
-    parsed, playlist = checked_link(item.url)
+    selection = youtube_track_selection(item.url)
+    url = f"https://music.youtube.com/browse/{selection[0]}" if selection else item.url
+    parsed, playlist = checked_link(url)
     item.provider = YOUTUBE
     known = previous.get("tracks", [])
     item.tracks = available_tracks(known, root)
@@ -1690,18 +1703,26 @@ def import_album(item, root, inbox, previous, stop, seen):
     # lease. Other URL forms of that playlist share one staging directory.
     album = None
     if not playlist and parsed.path.startswith("/browse/"):
-        album = album_preflight(item.url, root, progress)
+        album = album_preflight(url, root, progress)
+        if album is None:
+            raise ImportIssue("playlist", "Cet album ne fournit pas de playlist audio.")
         _, playlist = checked_link(album["url"])
+    if selection:
+        album_id, position, video_id = selection
+        entries = album["tracks"]
+        if (album.get("id") != album_id or position > len(entries)
+                or entries[position - 1]["id"] != video_id):
+            raise ImportIssue("playlist", "La piste a changé de position dans le catalogue. Ouvre de nouveau l’album.")
     filing_artist = None
     if album and progress.artist_route:
-        artist, artist_id, album_id = progress.artist_route
-        if album.get("id") == album_id:
+        artist, artist_id, route_album = progress.artist_route
+        if album.get("id") == route_album:
             # The exact browse ID came from the selected artist's catalogue
             # shelf. Keep the supplier's actual credits independently.
             filing_artist = artist
             progress.log("Classement de la discographie", f"{album['title']} → {artist} ({artist_id})")
     if playlist:
-        item.identity = f"playlist:{playlist}"
+        item.identity = f"playlist:{playlist}" if not selection else f"album-track:{album_id}:{position}:{video_id}"
     else:
         video = source_video(item.url)
         if not video and parsed.path.startswith(("/shorts/", "/live/")):
@@ -1714,7 +1735,10 @@ def import_album(item, root, inbox, previous, stop, seen):
         return
     identity = digest(item.identity)
     workspace = inbox / ".kara-reprises" / identity
-    with lease(workspace / "verrou") as guard:
+    # A track and its full album have distinct receipts but share admission.
+    # A successful single-track checkpoint cannot settle the full album.
+    album_workspace = inbox / ".kara-reprises" / digest(f"playlist:{playlist}") if selection else workspace
+    with lease(album_workspace / "verrou") as guard:
         if item.identity in seen:
             item.status = "duplicate"
             return
@@ -1722,6 +1746,8 @@ def import_album(item, root, inbox, previous, stop, seen):
             return
         progress.guard += (guard,)
         try:
+            if selection:
+                workspace.mkdir(mode=0o700, exist_ok=True)
             receipt = workspace / "publications.jsonl"
             checkpoint = workspace / "audio.json"
             checked, title = checkpoint_tracks(checkpoint, root)
@@ -1737,20 +1763,38 @@ def import_album(item, root, inbox, previous, stop, seen):
                 item.tracks = sorted(set(item.tracks).union(recoverable.values()))
             if album is None and playlist.startswith("OLAK5uy_"):
                 album = album_preflight(item.url, root, progress)
-            if album:
-                item.title = album["title"] or item.title
+            if selection:
+                entry = album["tracks"][position - 1]
+                item.title = entry["title"]
                 item.artist = album.get("artist")
-                item.tracks = sorted(set(item.tracks).union(
-                    available_tracks([track.get("path") for track in album["tracks"]], root)))
-                if album["present"] and not recoverable and not previous:
-                    item.audio_complete = True
-                    seen.add(item.identity)
-                    return
-            if playlist:
-                progress.total = missing_sources(item, playlist, album, recoverable, workspace / "playlist.json")
-            elif video not in known_video_ids(item.tracks):
-                progress.total = 1
-                item.sources.append(SourceTrack(f"https://www.youtube.com/watch?v={video}", 1))
+                selected_paths = available_tracks([entry.get("path")], root)
+                if not selected_paths and not item.tracks:
+                    sources = playlist_entries(playlist, progress, album_workspace / "playlist.json")
+                    source = sources.get(position, {}).get("id")
+                    if (not isinstance(source, str) or not VIDEO_ID.fullmatch(source)
+                            or (source != video_id and not playlist_matches_catalogue(sources, album["tracks"]))):
+                        raise ImportIssue("playlist", "La piste sélectionnée ne correspond plus à la playlist de cet album.")
+                    prior = published_tracks(album_workspace / "publications.jsonl", root)
+                    selected_paths = available_tracks([prior.get((position, source))], root)
+                    if not selected_paths:
+                        item.sources.append(SourceTrack(f"https://www.youtube.com/watch?v={source}",
+                                                        position, album["title"], selected_edition=True))
+                item.tracks = sorted(set(item.tracks).union(selected_paths))
+            else:
+                if album:
+                    item.title = album["title"] or item.title
+                    item.artist = album.get("artist")
+                    item.tracks = sorted(set(item.tracks).union(
+                        available_tracks([track.get("path") for track in album["tracks"]], root)))
+                    if album["present"] and not recoverable and not previous:
+                        item.audio_complete = True
+                        seen.add(item.identity)
+                        return
+                if playlist:
+                    progress.total = missing_sources(item, playlist, album, recoverable, workspace / "playlist.json")
+                elif video not in known_video_ids(item.tracks):
+                    progress.total = 1
+                    item.sources.append(SourceTrack(f"https://www.youtube.com/watch?v={video}", 1))
             folder = inbox / f".kara-reprise-{identity}"
             if item.sources or folder.is_dir():
                 if folder.is_symlink():
@@ -1764,7 +1808,7 @@ def import_album(item, root, inbox, previous, stop, seen):
                 def publish_youtube(*, selected=None, partial_credits=False):
                     check_space(folder, extra=MAX_MEDIA * PROCESSING)
                     added, tracks, _ = sort_audio(folder, progress, item.artist, receipt, filing_artist=filing_artist,
-                                                  selected=selected, partial_credits=partial_credits, early_lyrics=True)
+                                                  selected=selected, partial_credits=partial_credits, early_lyrics=not selection)
                     item.added += added
                     item.tracks = sorted(set(item.tracks).union(tracks))
 
@@ -1829,7 +1873,7 @@ def import_album(item, root, inbox, previous, stop, seen):
                 progress.guard = progress.guard[:-1]
 
 
-def prepare_batch(urls, progress, stop, previous, *, titles=None, on_album=None, routes=None):
+def prepare_batch(urls, progress, stop, previous, *, titles=None, on_album=None, routes=None, job_id=None):
     root = SHARED_LIBRARY
     inbox = root / INBOX
     if not root.is_dir() or not inbox.is_dir() or inbox.is_symlink():
@@ -1926,6 +1970,7 @@ def prepare_batch(urls, progress, stop, previous, *, titles=None, on_album=None,
                 record_error(child, "Import de l’album", error)
         enrichment = None
         enrichment_pending = False
+        manual = job_id if item.identity.startswith("album-track:") else None
         if child.defer_enrichment and item.tracks and item.status != "duplicate":
             try:
                 # Another import can be initializing the index while this
@@ -1933,7 +1978,9 @@ def prepare_batch(urls, progress, stop, previous, *, titles=None, on_album=None,
                 if metrics is None:
                     enrichment_pending = True
                 else:
-                    enrichment = schedule_enrichment(metrics, item.tracks)
+                    # An expressly selected title requests LRC even when
+                    # automatic lyric enrichment is disabled.
+                    enrichment = schedule_enrichment(metrics, item.tracks, manual=manual)
             except (OSError, sqlite3.Error) as error:
                 enrichment_pending = True
                 child.log("Paroles", f"Admission à reprendre : {type(error).__name__}")
@@ -1956,6 +2003,8 @@ def prepare_batch(urls, progress, stop, previous, *, titles=None, on_album=None,
             "success": "Audio complet" if enrichment or enrichment_pending else "Import terminé",
             "duplicate": "Lien en double", "pending": "Arrêté avant téléchargement",
         }[item.status]
+        if manual and item.audio_complete and (enrichment or enrichment_pending):
+            message = "Audio complet · recherche du LRC en file"
         outcome = dict(url=url, title=item.title, status=item.status, category=category, diagnostics=diagnostics,
                        added=item.added, tracks=item.tracks, audio_complete=item.audio_complete,
                        remaining=remaining, identity=item.identity,
@@ -2188,7 +2237,7 @@ def main():
                 progress.download_context = {"KARA_YTDLP_INBOX": str(SHARED_LIBRARY / INBOX),
                                              "KARA_YTDLP_QUEUE": str(configuration.database),
                                              "KARA_YTDLP_JOB": args.import_file or ""}
-                return prepare_batch(urls, progress, stop, previous, titles=titles,
+                return prepare_batch(urls, progress, stop, previous, titles=titles, job_id=job["id"] if job else None,
                                      routes=queue.routes(job["id"]) if job else None,
                                      on_album=(lambda outcome: queue.album(job["id"], outcome)) if job else None)
             except ImportSuspended:

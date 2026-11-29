@@ -13,7 +13,7 @@ from _kara_import_local import local_selection, local_url
 from _kara_import_resources import DEFAULT_DOWNLOADS, MAX_DOWNLOADS, lease
 from _kara_paths import STATE
 from _musique_oz import SHARED_LIBRARY
-from _parole_import_providers import archive_identifier, jamendo_identifier
+from _parole_import_providers import archive_identifier, jamendo_identifier, youtube_track_selection
 
 DEFAULT_BATCHES = 4
 MAX_BATCHES = 8
@@ -35,6 +35,8 @@ def read_transfer_settings(database, identity):
 
 
 def import_key(url):
+    if youtube_track_selection(url):
+        return ("album-track", url)
     try:
         parsed = urlsplit(url)
     except ValueError:
@@ -558,6 +560,9 @@ class ImportQueue:
             if phase in ("classic", "verified"):
                 if replacement:
                     old, new = replacement
+                    if youtube_track_selection(old):
+                        # A catalogue repair must not turn one selected track into a full album.
+                        return False
                     targets = json.loads(active["targets"])
                     if not any(url == old for _, url in targets) or any(url == new for _, url in targets):
                         return False

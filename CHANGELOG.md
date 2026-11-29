@@ -2,6 +2,8 @@
 
 ## En développement
 
+- Permettre de télécharger un seul titre d’un album YouTube Music et de rechercher son LRC depuis la fenêtre d’import.
+
 - Donner la priorité aux recherches de paroles par artiste, y compris pendant la pause des téléchargements audio.
 
 - Chercher en priorité les LRC dans l’album de l’artiste et essayer les variantes d’écriture du titre.

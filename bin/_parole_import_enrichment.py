@@ -37,12 +37,14 @@ def queue_lyrics(index, db, paths, *, manual=None, versions=None):
                           WHERE kind=? AND subject=?""", (requested, document(data), LYRICS, subject))
     remaining = [path for path in paths if path not in active]
     result = {path: choice[0] for path, choice in active.items()}
-    if manual is None and versions is not None and remaining:
+    if versions is not None and remaining:
         # Track publication and album settlement share a receipt. The latter
         # must reuse a settled singleton only for the same audio revision.
         singletons = {encoded_key(LYRICS, [path]): path for path in remaining if path in versions}
         for row in db.execute("""SELECT subject,revision FROM tasks WHERE kind=? AND state IN ('done','review')
-            AND subject IN (SELECT value FROM json_each(?))""", (LYRICS, document(list(singletons)))):
+            AND subject IN (SELECT value FROM json_each(?))
+            AND (? IS NULL OR json_extract(payload,'$.manual')=?)""",
+                              (LYRICS, document(list(singletons)), manual, manual)):
             subject = row["subject"]
             path = singletons[subject]
             if row["revision"] == encoded_key(subject, [versions[path]]):
@@ -66,7 +68,7 @@ def queue_lyrics(index, db, paths, *, manual=None, versions=None):
     return result
 
 
-def schedule(index, tracks, *, lyrics_only=False):
+def schedule(index, tracks, *, lyrics_only=False, manual=None):
     paths = sorted({str(path) for path in tracks})
     subjects = {kind: [] for kind in KINDS}
     if not paths:
@@ -94,7 +96,7 @@ def schedule(index, tracks, *, lyrics_only=False):
             missing.extend(path for path in batch if path in versions and path not in queued
                            and (path not in known or known[path]["token"] != versions[path]))
         index.notify(missing, db=db)
-        subjects[LYRICS] = sorted(set(queue_lyrics(index, db, paths, versions=versions).values()))
+        subjects[LYRICS] = sorted(set(queue_lyrics(index, db, paths, versions=versions, manual=manual).values()))
         for album in albums:
             subject = encoded_key(COVER, [album])
             index.enqueue(COVER, subject, subject, 15, {"paths": [album]}, db=db)

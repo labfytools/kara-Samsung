@@ -20,7 +20,7 @@ from _kara_import_result import CATEGORIES, ImportIssue
 from _musique_oz import AUDIO, INBOX, SHARED_LIBRARY
 from _kara_paths import BIN, catalogue_command
 from _parole_import_providers import (ALL, ARCHIVE, AUDIO_HOSTS, JAMENDO, MANUAL, OPEN_LICENSES, YOUTUBE,
-                                      archive_identifier, audio_source, jamendo_identifier, license_for)
+                                      archive_identifier, audio_source, jamendo_identifier, license_for, youtube_track_target)
 from _parole_jamendo import client_id as jamendo_client
 from _parole_import_metrics import LOOKUP, DownloadConcurrency, observe
 from _parole_index import encoded_key
@@ -539,7 +539,8 @@ class AlbumImport(Gtk.Revealer):
         if not live:
             self.on_update(None, "provider", {"provider": source, "message": f"{source} · recherche de catalogue"})
         self.refresh_controls()
-        self.lookup.communicate_utf8_async(None, None, self.search_finished, (callback, source, started))
+        self.lookup.communicate_utf8_async(None, None, self.search_finished,
+                                           (callback, source, started, action != 'edition'))
 
     def stop_lookup(self):
         if self.lookup is not None:
@@ -555,7 +556,7 @@ class AlbumImport(Gtk.Revealer):
         if process != self.lookup:
             return
         live = self.lookup_live
-        callback, source, started = call
+        callback, source, started, fallback = call
         self.lookup = None
         self.lookup_live = False
         if source == YOUTUBE and not live and self.measure_index is not None:
@@ -571,7 +572,7 @@ class AlbumImport(Gtk.Revealer):
             message = ("Suggestions indisponibles. Appuie sur Entrée pour lancer la recherche." if live else
                        f"La recherche {source} a échoué.")
             self.message(message, failed=True, detail=output or str(error))
-            if not live:
+            if not live and fallback:
                 self.search_next_catalogue(source, self.artist.get_text().strip())
             return
         if not process.get_successful() or "data" not in payload:
@@ -579,7 +580,7 @@ class AlbumImport(Gtk.Revealer):
             if live:
                 text = f"{text}. Appuie sur Entrée pour lancer la recherche."
             self.message(text, failed=True, detail=payload.get("error") or output)
-            if not live:
+            if not live and fallback:
                 self.search_next_catalogue(source, self.artist.get_text().strip())
             return
         callback(payload["data"])
@@ -638,9 +639,76 @@ class AlbumImport(Gtk.Revealer):
                 self.artist_routes[job[1]] = artist, data["artist_id"], album["id"]
             self.edition_facts[job[1]] = (YOUTUBE, from_catalogue({**album, "artist": artist}))
             text = " · ".join(str(part) for part in (album["title"], album["year"]) if part)
-            self.add_row(f"{YOUTUBE} · {text}", "Télécharger", lambda _button, selected=job: self.start_queue([selected]))
+            row = self.add_row(f"{YOUTUBE} · {text}", "Télécharger",
+                               lambda _button, selected=job: self.start_queue([selected]))
+            titles = Gtk.Button(label="Titres…")
+            titles.connect("clicked", lambda _button, release=album: self.choose_album_track(release))
+            row.insert_child_after(titles, row.get_first_child())
         self.refresh_controls()
         self.search_next_catalogue(YOUTUBE, artist)
+
+    def choose_album_track(self, album):
+        self.cancel_suggestions()
+        if self.lookup is not None:
+            return
+        self.message(f"Recherche des titres de {album['title']}…")
+        self.search("edition", album["id"], lambda data: self.show_album_tracks(album, data))
+
+    def show_album_tracks(self, album, data):
+        if not isinstance(data, dict) or data.get("id") != album["id"]:
+            self.message("La liste des titres de cet album est indisponible.", failed=True)
+            return
+        tracks = data.get("tracks")
+        if not isinstance(tracks, list) or len(tracks) > 150:
+            self.message("La liste des titres de cet album est invalide.", failed=True)
+            return
+        items = []
+        for index, track in enumerate(tracks, 1):
+            if not isinstance(track, dict) or not isinstance(track.get("title"), str) or not track["title"].strip():
+                continue
+            try:
+                target = youtube_track_target(album["id"], index, track.get("video_id"))
+            except ValueError:
+                continue
+            items.append((index, track["title"], target))
+        if not items:
+            self.message("Aucun titre téléchargeable pour cet album.", failed=True)
+            return
+
+        self.hide_message()
+        window = Gtk.Window(title=album["title"], transient_for=self.get_root(), modal=True,
+                            destroy_with_parent=True, default_width=640, default_height=420)
+        listing = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE,
+                             margin_top=8, margin_bottom=8, margin_start=12, margin_end=12)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scroll.set_child(listing)
+        window.set_child(scroll)
+
+        def download(_button, title, target):
+            # Keep the selected artist's filing route alongside the durable
+            # track target, just as with a full album import.
+            route = self.artist_routes.get(album["url"])
+            if route:
+                self.artist_routes[target] = route
+            try:
+                if self.start_queue([(title, target)]):
+                    window.close()
+                else:
+                    show_details(_button, "Import du titre", self.status.get_text(), self.lookup_detail)
+            finally:
+                self.artist_routes.pop(target, None)
+
+        for index, title, target in items:
+            row = Gtk.Box(spacing=8, margin_top=4, margin_bottom=4)
+            label = Gtk.Label(label=f"{index}. {title}", xalign=0, hexpand=True,
+                              ellipsize=Pango.EllipsizeMode.END)
+            label.set_tooltip_text(title)
+            row.append(label)
+            button = Gtk.Button(label="Télécharger le titre et le LRC")
+            button.connect("clicked", download, title, target)
+            row.append(button)
+            listing.append(row)
+        window.present()
 
     def search_next_catalogue(self, previous, query):
         if not query:

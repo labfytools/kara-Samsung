@@ -40,7 +40,29 @@ def jamendo_identifier(parts):
     return (match[1], match[2]) if match else None
 
 
+YOUTUBE_TRACK_PREFIX = "parole://piste-youtube/"
+YOUTUBE_TRACK = re.compile(r"(MPRE[A-Za-z0-9_-]{5,120})/([1-9][0-9]{0,2})/([A-Za-z0-9_-]{11})")
+
+
+def youtube_track_selection(url):
+    """Identify the exact album, catalogue position and video of a queued track."""
+    if not isinstance(url, str) or not url.startswith(YOUTUBE_TRACK_PREFIX):
+        return None
+    match = YOUTUBE_TRACK.fullmatch(url.removeprefix(YOUTUBE_TRACK_PREFIX))
+    if not match or int(match[2]) > 150:
+        raise ValueError("Sélection de piste YouTube Music invalide.")
+    return match[1], int(match[2]), match[3]
+
+
+def youtube_track_target(album, position, video):
+    target = f"{YOUTUBE_TRACK_PREFIX}{album}/{position}/{video}"
+    youtube_track_selection(target)
+    return target
+
+
 def audio_source(url):
+    if isinstance(url, str) and url.startswith(YOUTUBE_TRACK_PREFIX):
+        return YOUTUBE
     try:
         parts = urlsplit(url)
     except ValueError:

@@ -27,6 +27,7 @@ from _parole_index import (ARTWORK, LOCAL_REFERENCE_MISS, Index, affected_tracks
                            document, encoded_key, inventory, path_rows, sidecar, track_plan_revision)
 from _parole_index_watch import Watch
 from _parole_import_diagnostics import ImportDiagnostics
+from _parole_import_providers import youtube_track_selection
 from _parole_import_enrichment import COVER as IMPORT_COVER, KINDS as IMPORT_ENRICHMENT, LYRICS as IMPORT_LYRICS
 from _parole_import_enrichment import cancel_artist, defer_artist_lrc, paths_for as enrichment_paths
 from _parole_import_enrichment import schedule as schedule_enrichment
@@ -1068,7 +1069,8 @@ class Maintenance:
         self.next_enrichment_delivery = monotonic() + 10
         for job, url, payload in self.import_queue.enrichment_pending():
             outcome = json.loads(payload)
-            scheduled = schedule_enrichment(self.index, outcome.get("tracks", ()))
+            manual = job if youtube_track_selection(url) else None
+            scheduled = schedule_enrichment(self.index, outcome.get("tracks", ()), manual=manual)
             if self.import_queue.acknowledge_enrichment(job, url, payload, scheduled):
                 self.index_wake.set()
 

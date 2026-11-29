@@ -861,6 +861,56 @@ class AlbumImportTests(unittest.TestCase):
                          {"soundGOOD01": 1, "soundGOOD02": 1})
         self.assertEqual({path: path.read_bytes() for path in before}, before)
 
+    def test_selected_album_title_downloads_one_track_and_requests_its_lrc(self):
+        from _parole_import_enrichment import LYRICS
+        from _parole_import_providers import youtube_track_target
+
+        command = [sys.executable, "-B", str(BIN / "_kara_catalogue.py")]
+        album = "MPREb_FIXTURE"
+        edition = json.loads(subprocess.check_output([*command, "edition", album],
+                                                     cwd=self.temp, env=self.env))["data"]
+        selected = edition["tracks"][1]
+        target = youtube_track_target(album, 2, selected["video_id"])
+        queue = ImportQueue(self.temp / "state", self.library)
+        index = Index(self.library, self.temp / "state")
+        index.configure(lrc=False, lyrics=False)
+        job = queue.enqueue([(selected["title"], target)])
+        instance = ImportQueue(self.temp / "state", self.library)
+        worker = self.launch_managed(instance, job)
+        stdout, stderr = worker.communicate(timeout=35)
+        self.assertEqual(worker.returncode, 0, (stdout, stderr))
+        result = instance.outcomes(job)[target]
+        self.assertTrue(result["audio_complete"])
+        path, = map(Path, result["tracks"])
+        self.assertEqual(result["title"], selected["title"])
+        self.assertEqual(path.parent.name, edition["title"])
+        self.assertTrue(path.name.startswith("02 - "))
+        self.assertEqual(self.requests.read_text().splitlines(), ["soundGOOD02"])
+        subject, = result["enrichment"][LYRICS]
+        with index.db() as db:
+            state, payload = db.execute("SELECT state,payload FROM tasks WHERE kind=? AND subject=?",
+                                        (LYRICS, subject)).fetchone()
+        self.assertEqual((state, json.loads(payload)["manual"]), ("queued", job))
+        self.assertFalse(path.with_suffix(".lrc").exists())
+        original_audio = path.read_bytes()
+        self.enrich_one_during_playback()
+        self.assertEqual(path.with_suffix(".lrc").read_bytes(), FIXTURE_LRC.encode())
+        self.assertEqual(path.read_bytes(), original_audio)
+        # Completing the album still imports the missing position and reuses
+        # the already published recording from the track-only request.
+        _, items, _ = self.run_import("https://music.youtube.com/browse/" + album)
+        self.assertEqual(len(items[0]["tracks"]), 2)
+        self.assertEqual(self.requests.read_text().splitlines(), ["soundGOOD02", "soundGOOD01"])
+
+    def test_selected_album_title_rejects_a_changed_catalogue_position(self):
+        from _parole_import_providers import youtube_track_target
+
+        target = youtube_track_target("MPREb_FIXTURE", 2, "discoGOOD01")
+        _, items, _ = self.run_import(target, expected=1)
+        self.assertEqual(items[0]["category"], "playlist")
+        self.assertFalse(items[0]["tracks"])
+        self.assertFalse(self.requests.read_text())
+
     def test_discography_route_survives_restart_and_preserves_supplier_credits(self):
         queue = ImportQueue(self.temp / "state", self.library)
         url = "https://music.youtube.com/browse/MPREb_FIXTURE"

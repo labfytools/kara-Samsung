@@ -33,6 +33,8 @@ Les recherches simultanées réutilisent le résultat sous un verrou interproces
 
 Un résultat conserve sa source, l’identifiant de catalogue disponible et l’empreinte du texte. Les crédits de lrc.red et d’Unison sont associés à l’empreinte des octets d’origine dans l’index avant la publication. Cela permet de les retrouver si le fichier est déplacé dans la même bibliothèque. Les détails de la piste et l’affichage Kara sur navigateur ou Tizen les présentent par des liens. Lorsqu’un fournisseur renvoie plusieurs candidats crédibles, Parole conserve un ensemble borné de textes et de décisions pour la version exacte du fichier. BlackBox expose les décisions, identifiants et empreintes sans dupliquer les textes alternatifs dans les captures.
 
+Dans **Importer des albums**, le bouton **Titres…** d’une édition YouTube Music affiche les morceaux disponibles. **Télécharger le titre et le LRC** ne met en file que la piste choisie. Parole vérifie sa position dans l’édition, conserve son album et demande la recherche du LRC après publication audio, même lorsque cette recherche automatique est désactivée. Si le morceau est déjà dans la bibliothèque, la recherche peut réutiliser le fichier existant.
+
 ## Recherche par artiste V4
 
 La commande `paroles-musique --reverifier-mot-a-mot` recense la bibliothèque indexée et inscrit les titres ayant un LRC vérifié à la ligne dans la file de maintenance de jour. Ajouter `--apercu` pour obtenir les compteurs sans mettre de tâches en file. Un nouvel inventaire réutilise les tâches correspondant à la même version audio et au même LRC. Les nouveaux imports gardent la priorité.

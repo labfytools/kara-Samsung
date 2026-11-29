@@ -127,7 +127,8 @@ def album_edition(yt, identifier, edition="édition du catalogue"):
         return None
     artists = names(album)
     details = [{"title": row.get("title") or "", "disc": row.get("discNumber"),
-                "track": row.get("trackNumber") or index, "artists": names(row) or artists}
+                "track": row.get("trackNumber") or index, "artists": names(row) or artists,
+                "video_id": video if isinstance(video := row.get("videoId"), str) and VIDEO.fullmatch(video) else None}
                for index, row in enumerate(tracks, 1)]
     cover = next((pic["url"] for pic in (album.get("thumbnails") or [])
                   if is_youtube_cover_url(pic.get("url"))), None)
