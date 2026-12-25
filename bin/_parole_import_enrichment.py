@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from _musique_oz import grouped_path
-from _parole_index import encoded_key
+from _parole_index import encoded_key, path_rows, revision
 
 LYRICS = "import_lyrics"
 COVER = "import_cover"
@@ -12,15 +12,30 @@ BATCH_SIZE = 16
 
 
 def schedule(index, tracks):
-    paths = sorted(set(tracks))
+    paths = sorted({str(path) for path in tracks})
     albums = sorted({str(Path(path).parent) for path in paths})
     subjects = {kind: [] for kind in KINDS}
     if not paths:
         return subjects
+    versions = {}
+    for value in paths:
+        try:
+            versions[value] = revision(Path(value).lstat())
+        except FileNotFoundError:
+            continue
     with index.db() as db:
-        # Commit delivery before the import outcome. A crash in between can
-        # replay the publication receipt and enqueue the same tasks safely.
-        index.notify(paths, db=db)
+        db.execute("BEGIN IMMEDIATE")
+        # Replay only a missing delivery. An indexed version or an existing
+        # event already has an owner, including a retry under backoff.
+        missing = []
+        for offset in range(0, len(paths), 128):
+            batch = paths[offset:offset + 128]
+            known = path_rows(db, batch)
+            marks = ",".join("?" for _ in batch)
+            queued = {row[0] for row in db.execute(f"SELECT path FROM index_events WHERE path IN ({marks})", batch)}
+            missing.extend(path for path in batch if path in versions and path not in queued
+                           and (path not in known or known[path]["token"] != versions[path]))
+        index.notify(missing, db=db)
         for kind, values, size in ((LYRICS, paths, BATCH_SIZE), (COVER, albums, 1)):
             for offset in range(0, len(values), size):
                 batch = values[offset:offset + size]

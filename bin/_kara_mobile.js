@@ -414,7 +414,7 @@
     $("import-state").textContent = failed ? job.message : ({
       approval: "En attente de validation", queued: "En attente dans la file", running: "Importation de l’album",
       suspending: "Suspension en cours…", suspended: "Import suspendu · reprise en attente",
-      integrating: "Actualisation de la bibliothèque", stopping: "Fin de l’import en cours"
+      integrating: "Audio disponible · mise à jour du catalogue", stopping: "Fin de l’import en cours"
     })[job.state] || "Préparation de l’album";
     const measured = Number.isFinite(job.progress) && job.progress > 0;
     $("import-measure").hidden = !measured;
@@ -460,7 +460,9 @@
       $("import-summary").textContent = [
         `${queue.active} lot(s) actif(s)`, `${queue.waiting} en attente`,
         `${queue.albums} album(s) terminé(s)`, `${queue.tracks} piste(s) traitée(s)`,
-        `${queue.downloads} piste(s) en réception`,
+        `${queue.downloads} téléchargement(s) en réception`, `${queue.conversions ?? 0} conversion(s)`,
+        `${queue.sorting ?? 0} tri(s)`, `${queue.index_waiting ?? 0} piste(s) en file V2`,
+        `${queue.import_lyrics_active ?? 0} recherche(s) de paroles`, `${queue.import_lrc_active ?? 0} recherche(s) de LRC`,
         `${queue.download_slots}/${queue.download_ceiling} créneau(x) occupé(s)`, `${queue.processing} traitement(s)`,
         `${queue.resolving_tracks ?? 0} résolution(s) YouTube`, `${queue.integrated_per_minute ?? 0} intégrée(s)/min`,
         `${queue.errors} erreur(s)`, queue.limitation

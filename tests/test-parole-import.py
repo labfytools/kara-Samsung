@@ -1259,7 +1259,8 @@ os.execv(os.environ['REAL_FFMPEG'], [os.environ['REAL_FFMPEG'], *sys.argv[1:]])
         self.await_pause(queue, worker)
         journal = Path(queue.job(identity)["journal"])
         events = [json.loads(line) for line in journal.read_text().splitlines()]
-        audio = [row["event"] for row in events if row["event"].startswith("audio-") and row["event"] != "audio-phase"]
+        audio = [row["event"] for row in events if row["event"].startswith("audio-")
+                 and row["event"] not in {"audio-phase", "audio-wait"}]
         self.assertEqual(audio[:3], ["audio-queued", "audio-started", "audio-first-byte"])
         self.assertTrue(audio[3:-1] and set(audio[3:-1]) == {"audio-bytes"})
         self.assertEqual(audio[-1], "audio-transfer-ended")
@@ -1566,6 +1567,7 @@ from gi.repository import GLib
 from concurrent.futures import ThreadPoolExecutor
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
+import json
 from pathlib import Path
 from types import MethodType, SimpleNamespace
 from unittest.mock import patch
@@ -1602,6 +1604,20 @@ panel.on_update = control.report_import_update
 album_id = "MPREb_FIXTURE"
 url = f"https://music.youtube.com/browse/{album_id}"
 desktop = panel.enqueue([("Édition fixture", url)])
+# Render simultaneous observations on a paused lot before starting it.
+desktop.process = True
+for event, track, fields in [("audio-first-byte", 1, {}), ("audio-phase", 2, {"phase": "conversion"}),
+                             ("pipeline-phase", 3, {"phase": "sort", "active": True})]:
+    desktop.update(json.dumps({"event": event, "message": "fixture", "url": url, "track": track, **fields}))
+panel.index_activity = lambda: 12
+panel.enrichment_activity = lambda: (4, 1, 1)
+panel.update_queue_summary(4, module.LIBRARY / "A_trier", "")
+status = panel.imports_snapshot[1]
+assert [status[name] for name in ("downloads", "conversions", "sorting", "index_waiting", "import_lyrics_active")] == [1, 1, 1, 12, 4]
+desktop.process = None
+desktop.network_transfers.clear()
+desktop.audio_phases.clear()
+desktop.pipeline_phases.clear()
 for number in range(40):
     mobile.discographies["fixture"] = {"name": f"Artiste {number}", "albums": [
         {"id": f"MPREb_{number}", "title": f"Album {number}"}]}

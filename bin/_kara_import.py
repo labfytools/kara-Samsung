@@ -32,9 +32,13 @@ from _parole_sources import audio_policies
 KARA = BIN / "kara"
 PIPE = Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE
 AUDIO_EVENTS = ("audio-queued", "audio-started", "audio-phase", "audio-first-byte", "audio-bytes",
-                "audio-transfer-ended", "audio-complete", "audio-error", "audio-dropped")
+                "audio-transfer-ended", "audio-complete", "audio-error", "audio-dropped", "audio-wait")
 YOUTUBE_PHASES = {"resolution-wait", "resolution", "transfer-wait", "transfer", "conversion-wait", "conversion"}
-NETWORK_FRESHNESS = 3.
+AUDIO_WAIT = {"global-slots": "plafond global", "memory": "mémoire", "storage": "réserve disque",
+              "ticket-order": "ordre d’admission", "provider-clock": "échéance fournisseur",
+              "provider-slots": "plafond fournisseur"}
+PIPELINE_PHASES = {"catalogue", "catalogue-wait", "processing", "processing-wait", "sort", "sort-wait",
+                   "verification", "verification-wait", "registration", "youtube-worker-wait", "staging-buffer"}
 MEASURED_AUDIO = {"audio-bytes": 0, "audio-complete": 1, "album": 2, "audio-error": 3}
 
 
@@ -98,6 +102,7 @@ class AlbumImport(Gtk.Revealer):
         self.provider_enabled = lambda _: True
         self.measure_index = None
         self.enrichment_activity = lambda: (0, 0, 0)
+        self.index_activity = lambda: 0
         self.download_controller = DownloadConcurrency()
         self.audio_counters = [0, 0, 0, 0]
         self.audio_samples = deque()
@@ -1030,7 +1035,9 @@ class AlbumImport(Gtk.Revealer):
         processing = slot_count(inbox / ".kara-traitements", PROCESSING)
         running = [job for job in self.imports if job.process is not None]
         now = monotonic()
-        downloads = sum(now - stamp <= NETWORK_FRESHNESS for job in running for stamp in job.network_transfers.values())
+        # A stalled socket remains an active body until EOF or error. Recent
+        # bytes determine débit separately from the number of live bodies.
+        downloads = sum(len(job.network_transfers) for job in running)
         while self.audio_samples and now - self.audio_samples[0][0] > 60.:
             self.audio_samples.popleft()
         rate = sum(amount for stamp, index, amount in self.audio_samples if index == 0 and now - stamp <= 5.) / 5.
@@ -1038,10 +1045,13 @@ class AlbumImport(Gtk.Revealer):
         integrated = sum(amount for _, index, amount in self.audio_samples if index == 2)
         waiting_tracks = sum(job.waiting_transfers.total() for job in running)
         phases = Counter(phase for job in running for phase in job.audio_phases.values())
+        work = Counter(phase for job in running for _, _, phase in job.pipeline_phases)
+        waits = Counter(reason for job in running for reason in job.audio_waiting.values())
         admission = download_admission(transfers) if running else {}
         ready_tracks = sum(pending for pending, _, _ in admission.values())
         active_albums = sum(len(job.active_albums) for job in running)
         lyrics, lrc, enrichments = self.enrichment_activity()
+        index_waiting = self.index_activity()
         ceiling, effective = self.queue.download_limits()
         self.download_concurrency.handler_block(self.download_concurrency_handler)
         self.download_concurrency.set_value(ceiling)
@@ -1070,6 +1080,12 @@ class AlbumImport(Gtk.Revealer):
             reasons.append(f"Réserve disque · {storage} transferts autorisés")
         if phases["conversion-wait"]:
             reasons.append(f"File FFmpeg · {phases['conversion-wait']} piste(s) attendent un traitement")
+        if work["staging-buffer"]:
+            reasons.append(f"Tampon de publication plein · {work['staging-buffer']} album(s)")
+        if work["youtube-worker-wait"]:
+            reasons.append(f"Plafond des processus YouTube · {work['youtube-worker-wait']} piste(s) en attente")
+        if waits:
+            reasons.append("Admission · " + ", ".join(f"{count} {AUDIO_WAIT[reason]}" for reason, count in sorted(waits.items())))
         if running:
             reasons.extend(self.provider_admission_reasons(running, admission))
         progressed = sum(job.album_fraction for job in running)
@@ -1078,6 +1094,8 @@ class AlbumImport(Gtk.Revealer):
         self.imports_snapshot = (owner_rows, dict(active=active, waiting=waiting, albums=albums, tracks=tracks,
                                                   errors=errors, downloads=downloads, download_slots=reserved,
                                                   processing=processing,
+                                                  conversions=phases["conversion"], sorting=work["sort"],
+                                                  index_waiting=index_waiting, resolving_catalogues=work["catalogue"],
                                                   download_ceiling=ceiling, download_limit=effective,
                                                   waiting_tracks=ready_tracks, active_albums=active_albums,
                                                   resolving_tracks=phases["resolution"],
@@ -1089,13 +1107,16 @@ class AlbumImport(Gtk.Revealer):
                                                   history_revision=history_revision,
                                                   limitation=" · ".join(reasons),
                                                   max_batches=MAX_BATCHES))
-        summary = (f"{downloads} pistes en réception · {reserved}/{ceiling} créneaux occupés · {active} lots actifs · "
+        summary = (f"{downloads} téléchargements en réception · {phases['conversion']} conversions · "
+                   f"{work['sort']} tris · {index_waiting} pistes en file V2 · "
+                   f"{lyrics} recherches de paroles · {lrc} recherches de LRC\n"
+                   f"{reserved}/{ceiling} créneaux réseau occupés · {active} lots actifs · "
                    f"{rate / 1024**2:.2f} Mio/s · {ready_tracks} pistes prêtes pour un créneau\n"
                    f"{downloaded} pistes reçues/min · {integrated} intégrées/min · "
                    f"{active_albums} albums en cours · {albums} audio complets · {waiting} lots en attente\n"
-                   f"{phases['resolution']} résolutions YouTube · {max(0, waiting_tracks - ready_tracks)} pistes à préparer · "
-                   f"{processing}/{PROCESSING} traitements · {enrichments} enrichissements · "
-                   f"{lyrics} recherches de texte · {lrc} LRC · {errors} lots en échec")
+                   f"{phases['resolution']} résolutions YouTube · {work['catalogue']} catalogues fournisseurs · "
+                   f"{max(0, waiting_tracks - ready_tracks)} pistes à préparer · "
+                   f"{processing}/{PROCESSING} traitements · {enrichments} enrichissements · {errors} lots en échec")
         self.queue_status.set_text("\n".join((summary, *reasons)))
         self.overall.set_fraction(progress)
         self.overall.set_text(f"Progression globale · {progress:.0%}")
@@ -1146,6 +1167,7 @@ class AlbumImport(Gtk.Revealer):
         # worker exit still needs a terminal record and an explicit retry.
         self.queue.finish(job.identity, job.final_event, job.status.get_text())
         self.next_poll = 0
+        GLib.idle_add(self.launch_next)
         self.schedule_refresh(job, self.queue.job(job.identity)["refresh"])
 
     def schedule_refresh(self, job, generation):
@@ -1162,6 +1184,10 @@ class AlbumImport(Gtk.Revealer):
     def acknowledge_refresh(self, generations):
         # The catalogue reader has committed the durable acknowledgement.
         # The GTK owner only clears its matching in-memory generations.
+        for identity, generation in generations:
+            job = self.by_id.get(identity)
+            if job is not None and job.refresh_generation == generation and self.refreshing.get(identity) == generation:
+                job.awaiting_refresh = False
         self.release_refresh(generations)
 
     def retry_job(self, identity):
@@ -1235,8 +1261,10 @@ class ImportJob(Gtk.Box):
         self.result = None
         self.outcomes = {}
         self.waiting_transfers = Counter()
-        self.network_transfers = {}
+        self.network_transfers = set()
         self.audio_phases = {}
+        self.audio_waiting = {}
+        self.pipeline_phases = set()
         self.active_albums = set()
         self.unstructured = deque(maxlen=32)
         self.failed_jobs = []
@@ -1322,7 +1350,7 @@ class ImportJob(Gtk.Box):
                  "cancelled" if self.final_event == "cancelled" else "done" if self.done else
                  "running" if self.process else self.store_state)
         if self.awaiting_refresh and state == "done":
-            state, status = "integrating", "Actualisation de la bibliothèque"
+            state, status = "integrating", "Audio disponible · mise à jour du catalogue"
         if self.queue_paused and state in {"queued", "running"}:
             state, status = (("suspended", "En pause · reprise en attente") if state == "queued" else
                              ("suspending", "Suspension en cours…"))
@@ -1387,17 +1415,33 @@ class ImportJob(Gtk.Box):
             track = payload.get("track")
             if isinstance(url, str) and type(track) is int and track > 0:
                 key = url, track
-                if event == "audio-transfer-ended":
-                    self.network_transfers.pop(key, None)
+                if event in {"audio-transfer-ended", "audio-error", "audio-dropped"}:
+                    self.network_transfers.discard(key)
                 elif event in ("audio-first-byte", "audio-bytes"):
-                    self.network_transfers[key] = monotonic()
+                    self.network_transfers.add(key)
+                if event in {"audio-started", "audio-dropped", "audio-error"}:
+                    self.audio_waiting.pop(key, None)
+                elif event == "audio-wait" and isinstance(reason := payload.get("reason"), str) and reason in AUDIO_WAIT:
+                    self.audio_waiting[key] = reason
                 elif event == "audio-phase":
                     phase = payload.get("phase")
                     if phase == "done":
                         self.audio_phases.pop(key, None)
+                        self.audio_waiting.pop(key, None)
                     elif isinstance(phase, str) and phase in YOUTUBE_PHASES:
                         self.audio_phases[key] = phase
+                        if phase == "resolution":
+                            self.audio_waiting.pop(key, None)
             self.on_update(self, event, payload)
+            return
+        if event == "pipeline-phase":
+            url, track, phase = payload.get("url"), payload.get("track", 0), payload.get("phase")
+            if isinstance(url, str) and type(track) is int and isinstance(phase, str) and phase in PIPELINE_PHASES:
+                key = url, track, phase
+                if payload.get("active") is True:
+                    self.pipeline_phases.add(key)
+                elif payload.get("active") is False:
+                    self.pipeline_phases.discard(key)
             return
         if event == "album-started":
             self.active_albums.add(payload.get("url"))
@@ -1449,6 +1493,8 @@ class ImportJob(Gtk.Box):
             self.waiting_transfers.clear()
             self.network_transfers.clear()
             self.audio_phases.clear()
+            self.audio_waiting.clear()
+            self.pipeline_phases.clear()
             self.active_albums.clear()
             self.album_fraction = 0.
             self.message(text)
@@ -1467,6 +1513,8 @@ class ImportJob(Gtk.Box):
         self.process = None
         self.network_transfers.clear()
         self.audio_phases.clear()
+        self.audio_waiting.clear()
+        self.pipeline_phases.clear()
         if self.timer is not None:
             GLib.source_remove(self.timer)
             self.timer = None

@@ -12,7 +12,7 @@ from yt_dlp.utils import PostProcessingError
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from _kara_import_queue import read_transfer_settings
 from _kara_import_resources import (AUDIO_PROVIDERS, PROCESSING, YOUTUBE_INTERVAL, audio_slot,
-                                   check_youtube, download_scope, resource_slot, wait_service)
+                                   check_youtube, download_scope, resource_slot, wait_service, watch_download)
 from _kara_import_result import ImportIssue
 
 
@@ -33,8 +33,10 @@ class KaraAdmissionPP(PostProcessor):
             capacity, max_wait = AUDIO_PROVIDERS["youtube"]
             try:
                 self.report("resolution-wait")
-                self.provider = self.network.enter_context(resource_slot(self.transfers / "youtube", capacity))
-                wait_service("youtube", YOUTUBE_INTERVAL, max_wait=max_wait)
+                self.provider = self.network.enter_context(resource_slot(
+                    self.transfers / "youtube", capacity, lambda: self.report("gate provider-slots")))
+                wait_service("youtube", YOUTUBE_INTERVAL, max_wait=max_wait,
+                             notice=lambda: self.report("gate provider-clock"))
                 check_youtube()
                 self.report("resolution")
             except (ImportIssue, OSError) as error:
@@ -51,7 +53,11 @@ class KaraAdmissionPP(PostProcessor):
                 self.report("transfer-wait")
                 database = Path(os.environ["KARA_YTDLP_QUEUE"])
                 identity = os.environ.get("KARA_YTDLP_JOB")
-                with download_scope(lambda: read_transfer_settings(database, identity)):
+                def report_wait(event, **fields):
+                    if event == "audio-wait":
+                        self.report("gate " + fields["reason"])
+
+                with download_scope(lambda: read_transfer_settings(database, identity)), watch_download(report_wait):
                     # Extraction already paid the local start interval.
                     # Admission still respects cooldowns before opening the body.
                     self.network.enter_context(audio_slot(

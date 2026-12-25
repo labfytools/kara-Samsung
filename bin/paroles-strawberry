@@ -416,6 +416,7 @@ class LyricsWindow(Gtk.ApplicationWindow):
             self.album_import.enrichment_activity = lambda: (
                 *self.maintenance.import_activity,
                 self.maintenance.import_enrichment_count())
+            self.album_import.index_activity = lambda: self.maintenance.metrics.get("index_pending", 0)
             self.album_import.refresh_providers()
             self.maintenance.set_priority(self.maintenance_busy(), kara=self.kara_busy())
             self.maintenance.start()

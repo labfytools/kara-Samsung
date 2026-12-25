@@ -3,7 +3,7 @@
 import argparse
 from collections import Counter, deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_futures
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from contextvars import copy_context
 from dataclasses import dataclass, field
 from hashlib import file_digest
@@ -140,6 +140,14 @@ class ImportProgress:
             self.journal.write(dict(event="measurement", url=self.url, stage=stage, component=component,
                                     seconds=round(seconds, 6), **fields))
 
+    @contextmanager
+    def stage(self, phase, **fields):
+        self.audio_event("pipeline-phase", phase=phase, active=True, **fields)
+        try:
+            yield
+        finally:
+            self.audio_event("pipeline-phase", phase=phase, active=False, **fields)
+
     def issue(self, stage, category, detail, *, returncode=None, tool=None):
         diagnostic = {"stage": stage, "category": category, "detail": detail}
         if type(returncode) is int:
@@ -239,11 +247,16 @@ def run(label, command, *, progress=None, fraction=None, download=False, announc
     if resource == "processing":
         directory = SHARED_LIBRARY / INBOX / ".kara-traitements"
         waiting = monotonic()
-        with resource_slot(directory, PROCESSING, lambda: progress.emit("En attente d’un traitement…")) as slot:
+        phase = "sort" if label == "Tri dans l’audiothèque" else "processing"
+        with ExitStack() as active:
+            with progress.stage(phase + "-wait"):
+                slot = active.enter_context(resource_slot(
+                    directory, PROCESSING, lambda: progress.emit("En attente d’un traitement…")))
             progress.measured(label, "processing_queue", monotonic() - waiting)
-            return run(label, command, progress=progress, fraction=fraction, announce=False,
-                       total=total, unit=unit, span=span, resource=(slot,), cooperative=cooperative,
-                       publication=publication)
+            with progress.stage(phase):
+                return run(label, command, progress=progress, fraction=fraction, announce=False,
+                           total=total, unit=unit, span=span, resource=(slot,), cooperative=cooperative,
+                           publication=publication)
     started = monotonic()
     try:
         if resource and not download:
@@ -291,8 +304,10 @@ def run(label, command, *, progress=None, fraction=None, download=False, announc
                 publication(line.removeprefix("KARA_PUBLICATION "))
                 continue
             if phase_changed and line.startswith("KARA_PHASE "):
-                phase = line.removeprefix("KARA_PHASE ")
-                phase_changed(phase)
+                reported = line.removeprefix("KARA_PHASE ")
+                if not reported.startswith("gate "):
+                    phase = reported
+                phase_changed(reported)
                 continue
             if line == "KARA_ATTENTE_BIBLIOTHEQUE":
                 locked_at = monotonic()
@@ -725,6 +740,9 @@ def download_track(source, folder, progress):
 
     def phase_changed(phase):
         nonlocal last_phase, last_phase_at
+        if phase.startswith("gate "):
+            progress.audio_event("audio-wait", track=position, reason=phase.removeprefix("gate "))
+            return
         now = monotonic()
         if last_phase is not None:
             progress.measured(label, "youtube_" + last_phase, now - last_phase_at)
@@ -747,7 +765,9 @@ def download_track(source, folder, progress):
         # lease so a parent exit cannot admit another process prematurely.
         workers = min(AUDIO_PROVIDERS["youtube"][0] + 2 * PROCESSING,
                       memory_download_limit()[0] + PROCESSING)
-        with resource_slot(folder.parent / ".kara-youtube-travailleurs", workers) as worker:
+        with ExitStack() as active:
+            with progress.stage("youtube-worker-wait", track=position):
+                worker = active.enter_context(resource_slot(folder.parent / ".kara-youtube-travailleurs", workers))
             check_youtube()
             result = run(label, command, progress=progress, download=True, announce=False, disk=folder,
                          resource=(worker,), download_context=progress.download_context, phase_changed=phase_changed)
@@ -1068,8 +1088,11 @@ def import_internet_archive(item, root, inbox, previous, stop, seen, identity, *
     if item.identity in seen:
         item.status = "duplicate"
         return
-    with resource_slot(inbox / ".kara-catalogue", CATALOGUE):
-        album = archive.item(index, identity)
+    with ExitStack() as active:
+        with item.progress.stage("catalogue-wait"):
+            active.enter_context(resource_slot(inbox / ".kara-catalogue", CATALOGUE))
+        with item.progress.stage("catalogue"):
+            album = archive.item(index, identity)
     verified = checked_offer(plan, album.facts)
     item.title, item.artist = album.title, album.artist
     source = archive.release_url(identity)
@@ -1086,8 +1109,11 @@ def import_jamendo(item, root, inbox, previous, stop, seen, selection, *, plan=N
     if item.identity in seen:
         item.status = "duplicate"
         return
-    with resource_slot(inbox / ".kara-catalogue", CATALOGUE):
-        release = jamendo.item(index, kind, identity)
+    with ExitStack() as active:
+        with item.progress.stage("catalogue-wait"):
+            active.enter_context(resource_slot(inbox / ".kara-catalogue", CATALOGUE))
+        with item.progress.stage("catalogue"):
+            release = jamendo.item(index, kind, identity)
     verified = checked_offer(plan, release.facts)
     item.title, item.artist = release.title, release.artist
     source = jamendo.release_url(kind, identity)
@@ -1268,7 +1294,8 @@ def import_entries(item, root, inbox, previous, stop, seen, reader, source, refe
                         try:
                             publish_staged(item, root, inbox, folder, records, selected, targets, receipt,
                                            manifest, reuse, staged_proof)
-                            persist_targets()
+                            with progress.stage("registration"):
+                                persist_targets()
                         except sqlite3.Error as error:
                             record_error(progress, "Registre canonique", error)
                         finally:
@@ -1343,11 +1370,11 @@ def import_entries(item, root, inbox, previous, stop, seen, reader, source, refe
                             # Global feedback uses I/O failures after admission.
                             network = (started and isinstance(error, ImportIssue) and error.category == "network"
                                        and not error.stage and not re.search(r"\bHTTP (?:429|5\d\d)\b", str(error)))
-                            progress.audio_event("audio-error", network=network)
+                            progress.audio_event("audio-error", network=network, track=number)
                         return None, error
                     finally:
                         if transfer and not started:
-                            progress.audio_event("audio-dropped")
+                            progress.audio_event("audio-dropped", track=number)
 
                 # A ZIP reader owns a shared local descriptor. Only remote
                 # entries open independent streams and can be prefetched.
@@ -1357,7 +1384,8 @@ def import_entries(item, root, inbox, previous, stop, seen, reader, source, refe
                     return task, receive(task)
 
                 tasks = list(pending_entries()) if pool is not None else pending_entries()
-                with track_results(pool, received, tasks) as results:
+                with track_results(pool, received, tasks, backpressure=lambda waiting: progress.audio_event(
+                        "pipeline-phase", phase="staging-buffer", active=waiting)) as results:
                     for (number, name, entry, provider_tags, stage, _), (checksum, error) in results:
                         draft = folder / stage
                         if folder.is_dir() and not folder.is_symlink():
@@ -1368,34 +1396,37 @@ def import_entries(item, root, inbox, previous, stop, seen, reader, source, refe
                                 raise error
                             if not checksum:
                                 break
-                            with resource_slot(inbox / ".kara-traitements", PROCESSING) as processing:
-                                version = stamp(draft.lstat())
-                                tags, _ = probe(draft, include_codec=True, include_duration=True)
-                                if not (tags.get("title") and (tags.get("album") or len(audio) == 1)
-                                        and (tags.get("albumartist") or tags.get("artist"))):
-                                    raise ImportIssue("path", "Métadonnées titre, album ou artiste manquantes.")
-                                if entry.format and tags["codec"] != entry.format:
-                                    raise ImportIssue("processing", "Le fichier reçu ne correspond pas au format demandé.")
-                                if verified:
-                                    disc = position(tags.get("disc") or tags.get("discnumber")) or 1
-                                    track = position(tags.get("track") or tags.get("tracknumber"))
-                                    actual = Track(disc, track, tags["title"], duration_ms(tags.get("duration_seconds")))
-                                    if ((disc, track) != entry.position or not actual.millis
-                                            or same_track(verified[entry.position], actual) == DIFFERENT):
-                                        raise ImportIssue("path", "Le fichier reçu ne correspond pas à la piste vérifiée.")
-                                records[name] = {"stage": stage, "sha256": checksum, "pcm": pcm_digest(draft),
-                                                 "tags": original_tags(tags), "catalogue_tags": provider_tags}
-                                if tool:
-                                    record = records[name]
-                                    try:
-                                        value = stored_fingerprint(progress.measure_index, record["pcm"])
-                                    except sqlite3.Error:
-                                        value = ""
-                                    if not value:
-                                        measured = fingerprint(draft, tool=tool, retain=progress.guard + (processing,))
-                                        value = measured.document() if measured else ""
-                                    if value:
-                                        record["fingerprint"] = value
+                            with ExitStack() as active_slot:
+                                with progress.stage("verification-wait", track=number):
+                                    processing = active_slot.enter_context(resource_slot(inbox / ".kara-traitements", PROCESSING))
+                                with progress.stage("verification", track=number):
+                                    version = stamp(draft.lstat())
+                                    tags, _ = probe(draft, include_codec=True, include_duration=True)
+                                    if not (tags.get("title") and (tags.get("album") or len(audio) == 1)
+                                            and (tags.get("albumartist") or tags.get("artist"))):
+                                        raise ImportIssue("path", "Métadonnées titre, album ou artiste manquantes.")
+                                    if entry.format and tags["codec"] != entry.format:
+                                        raise ImportIssue("processing", "Le fichier reçu ne correspond pas au format demandé.")
+                                    if verified:
+                                        disc = position(tags.get("disc") or tags.get("discnumber")) or 1
+                                        track = position(tags.get("track") or tags.get("tracknumber"))
+                                        actual = Track(disc, track, tags["title"], duration_ms(tags.get("duration_seconds")))
+                                        if ((disc, track) != entry.position or not actual.millis
+                                                or same_track(verified[entry.position], actual) == DIFFERENT):
+                                            raise ImportIssue("path", "Le fichier reçu ne correspond pas à la piste vérifiée.")
+                                    records[name] = {"stage": stage, "sha256": checksum, "pcm": pcm_digest(draft),
+                                                     "tags": original_tags(tags), "catalogue_tags": provider_tags}
+                                    if tool:
+                                        record = records[name]
+                                        try:
+                                            value = stored_fingerprint(progress.measure_index, record["pcm"])
+                                        except sqlite3.Error:
+                                            value = ""
+                                        if not value:
+                                            measured = fingerprint(draft, tool=tool, retain=progress.guard + (processing,))
+                                            value = measured.document() if measured else ""
+                                        if value:
+                                            record["fingerprint"] = value
                             if stamp(draft.lstat()) != version:
                                 raise ImportIssue("path", "L’original a changé pendant sa vérification.")
                         except (OSError, ValueError, BadZipFile, RuntimeError, subprocess.SubprocessError) as error:
@@ -1777,14 +1808,16 @@ def import_album(item, root, inbox, previous, stop, seen):
                         record_error(progress, f"Téléchargement · piste {source.position}", error, "download")
                     finally:
                         if not admitted:
-                            progress.audio_event("audio-dropped")
+                            progress.audio_event("audio-dropped", track=source.position)
                         with progress.download_lock:
                             item.processed += 1
                             progress.track_status("Piste traitée", source.position, 1.0)
 
                 if tasks:
                     progress.audio_event("audio-queued", amount=len(tasks))
-                    with track_results(progress.track_pools["youtube"], transfer, tasks) as results:
+                    with track_results(progress.track_pools["youtube"], transfer, tasks,
+                                       backpressure=lambda waiting: progress.audio_event(
+                                           "pipeline-phase", phase="staging-buffer", active=waiting)) as results:
                         if staged:
                             publish_youtube(selected=[track.name for track in audio_files(folder)
                                                       if staged_key(track.name) in staged], partial_credits=True)

@@ -367,7 +367,7 @@ class MobileImports:
                 outcomes = [results.get(url, {}) for _, url in job["targets"]]
                 complete = sum(imported(outcome) for outcome in outcomes)
                 if complete == len(outcomes):
-                    state, message = "integrating", "Actualisation de la bibliothèque"
+                    state, message = "integrating", "Audio disponible · mise à jour du catalogue"
                     integrating.append(job)
                 elif task.final_event == "cancelled":
                     state, message = "cancelled", "Demande annulée"

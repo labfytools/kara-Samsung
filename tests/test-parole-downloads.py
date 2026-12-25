@@ -485,12 +485,15 @@ class FullEngineTests(unittest.TestCase):
                     self.assertIsNone(process.poll())
                     with index.db() as db:
                         self.assertFalse(db.execute("SELECT 1 FROM songs WHERE track=1").fetchone())
+                        early = {row[0] for row in db.execute("SELECT path FROM songs")}
                 finally:
                     server.release_first.set()
                 self.result(process, output)
             outcome, = queue.outcomes(identity).values()
             self.assertTrue(outcome["audio_complete"], outcome["diagnostics"])
             self.assertEqual((outcome["added"], len(outcome["tracks"])), (36, 36))
+            with index.db() as db:
+                self.assertFalse(early & {row[0] for row in db.execute("SELECT path FROM index_events")})
 
     def test_pause_twenty_body_streams_and_resume_with_verified_ranges(self):
         with self.server() as server:

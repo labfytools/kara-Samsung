@@ -175,17 +175,25 @@ def track_results(executor, handler, values, *, window=MAX_DOWNLOADS, backpressu
     context = copy_context()
     pause = current_pause()
     exhausted = closed = filling = blocked = False
+    failed = None
 
     def complete(future):
+        nonlocal failed
         with changed:
             pending.remove(future)
             ready.append(future)
-            refill()
-            changed.notify_all()
+            try:
+                refill()
+            except Exception as error:
+                # A journal or submission failure must reach the album owner
+                # and leave no worker waiting on an unreported completion.
+                failed = error
+            finally:
+                changed.notify_all()
 
     def refill():
         nonlocal exhausted, filling, blocked
-        if filling or closed or exhausted or pause is not None and pause.is_set():
+        if filling or closed or exhausted or failed is not None or pause is not None and pause.is_set():
             return
         filling = True
         try:
@@ -213,7 +221,9 @@ def track_results(executor, handler, values, *, window=MAX_DOWNLOADS, backpressu
         while True:
             checkpoint()
             with changed:
-                changed.wait_for(lambda: ready or not pending)
+                changed.wait_for(lambda: ready or failed is not None or not pending)
+                if failed is not None:
+                    raise failed
                 if not ready:
                     return
                 future = ready.popleft()
@@ -486,6 +496,7 @@ def audio_slot(directory, service, interval=0., notice=None, *, provider_fd=None
                 dir=waiting, prefix=prefix, suffix=suffix, delete=False))
             flock(ticket.fileno(), LOCK_EX)
         path = Path(ticket.name)
+        prior_reason = None
         try:
             while True:
                 checkpoint()
@@ -505,12 +516,18 @@ def audio_slot(directory, service, interval=0., notice=None, *, provider_fd=None
                     # effective cap has just been reduced.
                     active = slot_count(directory, MAX_DOWNLOADS)
                     global_fd = None
+                    reason = "global-slots"
                     if active < effective:
                         memory, _ = memory_download_limit()
                         free = storage_download_limit(directory)
                         if not free:
                             check_space(directory, extra=WORKING_RESERVE)
+                        reason = "memory" if active >= memory else "storage" if active >= free else "ticket-order"
                     if active < effective and active < min(memory, free):
+                        if delay > 0:
+                            reason = "provider-clock"
+                        elif provider_fd is None and slot_count(provider_slots, profile) >= profile:
+                            reason = "provider-slots"
                         available = {}
                         for waiter, kind in pending_downloads(directory):
                             host, _, reserved = kind.partition("+")
@@ -522,14 +539,22 @@ def audio_slot(directory, service, interval=0., notice=None, *, provider_fd=None
                                                    (reserved == "reserved" or slot_count(directory / host, cap) < cap))
                             if not available[kind]:
                                 continue
-                            if waiter == path and reserve_service(service, interval):
-                                if provider_fd is None:
-                                    provider_fd = claim.enter_context(resource_slot(provider_slots, profile))
-                                global_fd = claim.enter_context(resource_slot(directory, MAX_DOWNLOADS))
-                                transferred.enter_context(claim.pop_all())
+                            if waiter == path:
+                                if reserve_service(service, interval):
+                                    if provider_fd is None:
+                                        provider_fd = claim.enter_context(resource_slot(provider_slots, profile))
+                                    global_fd = claim.enter_context(resource_slot(directory, MAX_DOWNLOADS))
+                                    transferred.enter_context(claim.pop_all())
+                                else:
+                                    reason = "provider-clock"
                             break
                     if global_fd is not None:
                         break
+                # The diagnostic must describe the admission decision and
+                # write after releasing the cross-process admission lock.
+                if reason != prior_reason:
+                    download_event("audio-wait", reason=reason)
+                    prior_reason = reason
                 if notice:
                     notice()
                     notice = None
@@ -580,7 +605,7 @@ def reserve_service(service, interval):
         return True
 
 
-def wait_service(service, interval, *, max_wait=60):
+def wait_service(service, interval, *, max_wait=60, notice=None):
     path = RATE_DIRECTORY / service
     deadline = time.monotonic() + max_wait
     while True:
@@ -594,6 +619,9 @@ def wait_service(service, interval, *, max_wait=60):
                 return
         if time.monotonic() + delay > deadline:
             raise ImportIssue("network", f"{service} demande d’attendre avant de reprendre.")
+        if notice is not None:
+            notice()
+            notice = None
         wait(delay)
 
 

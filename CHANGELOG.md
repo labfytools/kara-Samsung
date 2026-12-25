@@ -14,6 +14,7 @@
 - Afficher en parallèle les débits et la vérification USB ainsi que l’indexation Android, avec un bilan des temps par phase dans la console.
 - Actualiser la salle et le navigateur à chaque lot de publications vérifiées et régler les reçus d’intégration en arrière-plan.
 - Réapprovisionner la fenêtre de téléchargement depuis les résultats réseau et réutiliser les preuves du tri dans le registre YouTube.
+- Afficher ensemble les réceptions, conversions, tris, événements V2 et recherches de références, avec la cause des attentes d’admission.
 - Publier les pistes vérifiées pendant les transferts suivants et livrer leur reçu à l’index V2 dès le tri.
 - Traiter les pochettes indépendamment des paroles et du minutage, et notifier chaque fichier associé dès sa publication.
 - Mettre à jour les contributions du lexique local piste par piste à partir des références vérifiées et des corrections approuvées.
