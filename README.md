@@ -89,7 +89,7 @@ Prépare le widget dans un nouveau dossier privé avec `bin/kara-tv-package`. Le
 <details>
 <summary>Archives et retour arrière</summary>
 
-Les anciens parcours sont conservés dans les branches locales `archive/kara-avant-back-to-basics-20261127` et `archive/kara-multijoueur-2.1.0`. Les données privées et les captures restent dans l’espace utilisateur.
+Les anciens parcours sont conservés dans les branches `archive/kara-avant-back-to-basics-20261127` et `archive/kara-multijoueur-2.1.0`. Les données privées et les captures restent dans l’espace utilisateur.
 
 Pour revenir à une version précédente, restaure le raccourci, l’unité utilisateur et ses paramètres de lancement depuis la sauvegarde de déploiement, puis redémarre le service. Sur Samsung, réinstalle le paquet signé précédent. Le retour de version utilise la bibliothèque et les données présentes.
 
